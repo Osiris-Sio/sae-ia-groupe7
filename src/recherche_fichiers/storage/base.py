@@ -60,7 +60,7 @@ class LexicalStore:
             Path(resolved_path).parent.mkdir(parents=True, exist_ok=True)
 
         # Ouvre la base SQLite.
-        self.connection = sqlite3.connect(resolved_path)
+        self.connection = sqlite3.connect(resolved_path, check_same_thread=False)
 
         # Crée la table qui conserve le texte et les métadonnées des chunks.
         self.connection.execute("""
@@ -197,9 +197,7 @@ class VectorStore:
         self.client = chromadb.PersistentClient(path=resolved_path)
 
         # Récupère ou crée la collection.
-        self.collection = self.client.get_or_create_collection(
-            name=resolved_collection
-        )
+        self.collection = self.client.get_or_create_collection(name=resolved_collection)
 
     def add_documents(
         self,

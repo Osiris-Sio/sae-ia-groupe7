@@ -171,7 +171,7 @@ class GradioSearchTests(unittest.IsolatedAsyncioTestCase):
                 ]
 
         self.assertEqual(len(updates), 2)
-        self.assertEqual(updates[0][0], "<p>Recherche en cours : 0.0 s</p>")
+        self.assertEqual(updates[0][0], "<p>Recherche en cours : 0 s</p>")
         self.assertEqual(updates[-1][0], "<p>Résultats</p>")
         self.assertEqual(
             update.call_args_list,
@@ -199,9 +199,11 @@ class GradioSearchTests(unittest.IsolatedAsyncioTestCase):
             "**texte en gras**"
         )
         rendered = ui_gradio.render_simple_markdown(md_sample)
-        self.assertTrue("<h3" in rendered or "<h2" in rendered or "Titre du document" in rendered)
+        self.assertTrue(
+            "<h3" in rendered or "<h2" in rendered or "Titre du document" in rendered
+        )
         self.assertIn("Lien externe", rendered)
-        self.assertIn("<a href=\"https://example.com\">Lien externe</a>", rendered)
+        self.assertIn('<a href="https://example.com">Lien externe</a>', rendered)
         self.assertIn("<strong>texte en gras</strong>", rendered)
 
         # Génère le HTML avec le mode hybride sélectionné
@@ -288,9 +290,16 @@ class GradioSearchTests(unittest.IsolatedAsyncioTestCase):
         """Vérifie que le débit de tokens/s et l'en-tête de score brut sont bien affichés."""
         result = ui_gradio.format_results_html(
             selected_modes=["Hybride (recommandé)"],
-            results_by_label={"Hybride (recommandé)": [
-                {"source_path": "a.txt", "chunk_index": 0, "score": 0.85, "content": "texte"}
-            ]},
+            results_by_label={
+                "Hybride (recommandé)": [
+                    {
+                        "source_path": "a.txt",
+                        "chunk_index": 0,
+                        "score": 0.85,
+                        "content": "texte",
+                    }
+                ]
+            },
             descriptions_by_label={},
             query="test",
             enable_llm_desc=False,
@@ -304,6 +313,7 @@ class GradioSearchTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("45.2 tokens/s", result)
         self.assertIn("Score brut", result)
 
+
 def test_create_interface_configures_responsive_layout(self):
     """Vérifie que l'interface et RESPONSIVE_CSS définissent la mise en page adaptative attendue."""
     interface = ui_gradio.create_interface()
@@ -311,9 +321,7 @@ def test_create_interface_configures_responsive_layout(self):
     component_classes = {
         class_name
         for component in interface.config["components"]
-        for class_name in (
-            component.get("props", {}).get("elem_classes") or []
-        )
+        for class_name in (component.get("props", {}).get("elem_classes") or [])
     }
 
     # Classes posées sur les conteneurs Gradio dans create_interface()
@@ -339,14 +347,29 @@ def test_create_interface_configures_responsive_layout(self):
         self.assertIn(expected_rule, css)
 
     @patch("recherche_fichiers.ui_gradio.synthesize", new_callable=AsyncMock)
-    async def test_rechercher_displays_tokens_per_second_when_available(self, mock_synthesize):
+    async def test_rechercher_displays_tokens_per_second_when_available(
+        self, mock_synthesize
+    ):
         """Vérifie que la métrique de débit LLM est bien propagée par rechercher()."""
         mock_synthesize.return_value = "Synthèse"
-        mock_results = [{"source_path": "doc.txt", "chunk_index": 0, "score": 0.9, "content": "hello"}]
+        mock_results = [
+            {
+                "source_path": "doc.txt",
+                "chunk_index": 0,
+                "score": 0.9,
+                "content": "hello",
+            }
+        ]
 
-        with patch.object(ui_gradio, "search_mixed", new_callable=AsyncMock, return_value=mock_results):
-            with patch.object(ui_gradio, "get_session_tokens_per_second", return_value=55.8):
-                result = await ui_gradio.rechercher("hello", ["Hybride (recommandé)"], True)
+        with patch.object(
+            ui_gradio, "search_mixed", new_callable=AsyncMock, return_value=mock_results
+        ):
+            with patch.object(
+                ui_gradio, "get_session_tokens_per_second", return_value=55.8
+            ):
+                result = await ui_gradio.rechercher(
+                    "hello", ["Hybride (recommandé)"], True
+                )
 
         self.assertIn("Temps d'exécution :", result)
         self.assertIn("Tokens générés/seconde :", result)

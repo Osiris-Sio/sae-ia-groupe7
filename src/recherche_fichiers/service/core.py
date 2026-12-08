@@ -213,21 +213,25 @@ async def search_mixed(
         except Exception as e:
             logger.error("Échec de l'embedding : %s", e)
             return []
-        raw_results = _get_vector_store().search(
-            embedding=query_embedding, k=resolved_k
+        raw_results = await asyncio.to_thread(
+            lambda: _get_vector_store().search(embedding=query_embedding, k=resolved_k)
         )
         return utils.format_search_results(raw_results)
 
     # Mode 2 : Recherche lexicale pure
     if mode == "lexical":
-        raw_results = _get_lexical_store().search(query=query, k=resolved_k)
+        raw_results = await asyncio.to_thread(
+            lambda: _get_lexical_store().search(query=query, k=resolved_k)
+        )
         return utils.format_search_results(raw_results)
 
     # Mode 3 : Recherche hybride (RRF - Reciprocal Rank Fusion)
     try:
         query_embedding = await get_embedding(query)
-        vec_raw = _get_vector_store().search(
-            embedding=query_embedding, k=resolved_k * 2
+        vec_raw = await asyncio.to_thread(
+            lambda: _get_vector_store().search(
+                embedding=query_embedding, k=resolved_k * 2
+            )
         )
     except OllamaError:
         raise
@@ -235,7 +239,9 @@ async def search_mixed(
         logger.error("Échec de la partie vectorielle en mode hybride : %s", e)
         vec_raw = {}
 
-    lex_raw = _get_lexical_store().search(query=query, k=resolved_k * 2)
+    lex_raw = await asyncio.to_thread(
+        lambda: _get_lexical_store().search(query=query, k=resolved_k * 2)
+    )
 
     vec_results = utils.format_search_results(vec_raw)
     lex_results = utils.format_search_results(lex_raw)

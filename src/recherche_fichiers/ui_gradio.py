@@ -298,7 +298,7 @@ def format_results_html(
         if tokens_per_second is not None:
             metrics_html += f" | <strong>Tokens générés/seconde :</strong> {tokens_per_second:.1f} tokens/s"
         output_parts.append(
-            f'<div style="font-size:0.95em;color:#4b5563;margin-bottom:12px;">'
+            f'<div style="font-size:0.95em;color:#ffffff;margin-bottom:12px;">'
             f"{metrics_html}"
             f"</div>"
         )
@@ -442,13 +442,13 @@ async def rechercher_ui(
         )
     )
     try:
-        yield "<p>Recherche en cours : 0.0 s</p>", gr.update(interactive=False)
+        yield "<p>Recherche en cours : 0 s</p>", gr.update(interactive=False)
         while not search_task.done():
-            await asyncio.wait((search_task,), timeout=0.1)
+            await asyncio.wait((search_task,), timeout=1.0)
             if not search_task.done():
                 elapsed_seconds = time.perf_counter() - start_time
                 yield (
-                    f"<p>Recherche en cours : {elapsed_seconds:.1f} s</p>",
+                    f"<p>Recherche en cours : {elapsed_seconds:.0f} s</p>",
                     gr.update(interactive=False),
                 )
         result = await search_task
@@ -462,7 +462,7 @@ async def rechercher_ui(
     yield result, gr.update(interactive=True)
 
 
-def create_interface() -> gr.Blocks:
+def create_interface(startup_warning: str | None = None) -> gr.Blocks:
     """Construit et configure l'interface Gradio."""
     llm_model = _default_llm_model()
     embedding_model = _default_embedding_model()
@@ -481,6 +481,8 @@ def create_interface() -> gr.Blocks:
             f"Recherche hybride, vectorielle et lexicale dans le contenu des documents.<br>"
             f"*(Modèles actifs : LLM <code>{llm_model}</code> | Embedding <code>{embedding_model}</code>)*"
         )
+        if startup_warning:
+            gr.Markdown(f"> **Avertissement :** {startup_warning}")
         with gr.Row(elem_classes=["search-layout"]):
             with gr.Column(scale=2, elem_classes=["search-query"]):
                 query_input = gr.Textbox(
@@ -527,5 +529,18 @@ def __getattr__(name: str):
 
 
 if __name__ == "__main__":
-    app = create_interface()
+    # Pré-chargement des bases au démarrage pour éviter tout freeze au 1er clic
+    startup_warning = None
+    try:
+        from recherche_fichiers.service.core import (
+            _get_lexical_store,
+            _get_vector_store,
+        )
+
+        _get_vector_store()
+        _get_lexical_store()
+    except Exception as exc:
+        startup_warning = f"Pré-chargement des bases impossible : {exc}"
+        print(f"[AVERTISSEMENT] {startup_warning}", flush=True)
+    app = create_interface(startup_warning=startup_warning)
     app.launch(debug=True, css=RESPONSIVE_CSS)
