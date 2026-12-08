@@ -10,3 +10,4 @@ pdfplumber;
 logging;
 pandas;
 pydantic_settings;
+openpyxl;
