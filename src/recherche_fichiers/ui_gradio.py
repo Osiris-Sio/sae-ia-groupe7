@@ -37,9 +37,21 @@ except Exception:
     _md = None
 
 try:
-    from recherche_fichiers.service.core import search_mixed, synthesize
+    from recherche_fichiers.service.core import (
+        SUPPORTED_FORMATS,
+        get_indexed_directory,
+        index_directory_exclusive,
+        search_mixed,
+        synthesize,
+    )
 except ImportError:
-    from service.core import search_mixed, synthesize
+    from service.core import (
+        SUPPORTED_FORMATS,
+        get_indexed_directory,
+        index_directory_exclusive,
+        search_mixed,
+        synthesize,
+    )
 
 try:
     from recherche_fichiers.ollama_client.llm import (
@@ -76,6 +88,69 @@ except ImportError:
         from config import settings
     except ImportError:
         settings = None  # type: ignore[assignment]
+
+
+def _data_directory() -> Path:
+    """Retourne le répertoire local des données de l'application."""
+    data_directory = (
+        Path(settings.data_dir)
+        if settings is not None and settings.data_dir is not None
+        else Path("data")
+    )
+    return data_directory.expanduser().resolve()
+
+
+def _chroma_persist_directory() -> Path:
+    """Retourne le répertoire de persistance de ChromaDB."""
+    chroma_directory = (
+        Path(settings.chroma_persist_path)
+        if settings is not None and settings.chroma_persist_path
+        else _data_directory() / "chroma"
+    )
+    return chroma_directory.expanduser().resolve()
+
+
+def _selected_directory_file() -> Path:
+    """Chemin du fichier local qui mémorise le dossier de départ."""
+    # Sans extension prise en charge, ce fichier ne sera pas ajouté à l'index.
+    return _chroma_persist_directory() / ".selected_directory"
+
+
+def _load_selected_directory() -> str | None:
+    """Restaure le dernier dossier choisi s'il existe encore."""
+    selection_file = _selected_directory_file()
+    legacy_file = _data_directory() / ".selected_directory"
+    for candidate in (selection_file, legacy_file):
+        try:
+            selected_directory = candidate.read_text(encoding="utf-8").strip()
+        except FileNotFoundError:
+            continue
+
+        directory = Path(selected_directory).expanduser()
+        if not selected_directory or not directory.is_dir():
+            continue
+
+        resolved_directory = str(directory.resolve())
+        if candidate != selection_file:
+            _save_selected_directory(directory)
+            candidate.unlink()
+        return resolved_directory
+    return None
+
+
+def _save_selected_directory(directory: str | Path) -> str:
+    """Mémorise le dossier choisi pour les prochains lancements."""
+    resolved_directory = Path(directory).expanduser().resolve()
+    selection_file = _selected_directory_file()
+    selection_file.parent.mkdir(parents=True, exist_ok=True)
+    selection_file.write_text(str(resolved_directory), encoding="utf-8")
+    return str(resolved_directory)
+
+
+def _database_available() -> bool:
+    return (_data_directory() / "lexical.db").is_file() and (
+        _chroma_persist_directory() / "chroma.sqlite3"
+    ).is_file()
 
 
 def _default_top_k() -> int:
@@ -298,7 +373,7 @@ def format_results_html(
         if tokens_per_second is not None:
             metrics_html += f" | <strong>Tokens générés/seconde :</strong> {tokens_per_second:.1f} tokens/s"
         output_parts.append(
-            f'<div style="font-size:0.95em;color:#ffffff;margin-bottom:12px;">'
+            f'<div style="font-size:0.95em;color:var(--body-text-color);margin-bottom:12px;">'
             f"{metrics_html}"
             f"</div>"
         )
@@ -326,10 +401,20 @@ async def rechercher(
     selected_modes: list[str] | None,
     enable_llm_desc: bool,
     execution_start_time: float | None = None,
+    selected_extensions: list[str] | None = None,
+    start_directory: str | None = None,
 ):
     """Exécute la recherche, mesure la latence et génère les descriptions / synthèse LLM."""
     if not query or not query.strip():
         return "<p>Entrez une recherche.</p>"
+
+    if start_directory:
+        directory = Path(start_directory).expanduser()
+        if not directory.is_dir():
+            message = "Sélectionnez un dossier de départ valide."
+            gr.Warning(message)
+            return f"<p>{escape(message)}</p>"
+        start_directory = str(directory.resolve())
 
     selected_labels = set(selected_modes or [])
     modes = [
@@ -350,8 +435,19 @@ async def rechercher(
 
     # Exécution asynchrone des recherches mixtes
     try:
+        async def run_search(mode: str) -> list[dict]:
+            if selected_extensions or start_directory:
+                return await search_mixed(
+                    query=query,
+                    mode=mode,
+                    k=top_k,
+                    extensions=selected_extensions,
+                    start_directory=start_directory,
+                )
+            return await search_mixed(query=query, mode=mode, k=top_k)
+
         mode_results = await asyncio.gather(
-            *(search_mixed(query=query, mode=mode, k=top_k) for _, mode in modes)
+            *(run_search(mode) for _, mode in modes)
         )
     except OllamaError as exc:
         message = _ollama_warning_message(exc)
@@ -429,7 +525,11 @@ async def rechercher(
 
 
 async def rechercher_ui(
-    query: str, selected_modes: list[str] | None, enable_llm_desc: bool
+    query: str,
+    selected_modes: list[str] | None,
+    enable_llm_desc: bool,
+    selected_extensions: list[str] | None = None,
+    start_directory: str | None = None,
 ):
     """Affiche le temps écoulé et désactive le bouton pendant la recherche."""
     start_time = time.perf_counter()
@@ -439,6 +539,8 @@ async def rechercher_ui(
             selected_modes,
             enable_llm_desc,
             execution_start_time=start_time,
+            selected_extensions=selected_extensions,
+            start_directory=start_directory,
         )
     )
     try:
@@ -466,6 +568,12 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
     """Construit et configure l'interface Gradio."""
     llm_model = _default_llm_model()
     embedding_model = _default_embedding_model()
+    has_database = _database_available()
+    selected_directory = _load_selected_directory()
+    if selected_directory is None and has_database:
+        indexed_directory = get_indexed_directory()
+        if indexed_directory is not None:
+            selected_directory = _save_selected_directory(indexed_directory)
 
     print(
         f"\n======================================================\n"
@@ -477,48 +585,234 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
     )
     with gr.Blocks(title=" 🔍 Recherche de fichiers & Descriptions LLM") as demo:
         gr.Markdown("# 🔍 Recherche de fichiers & Descriptions LLM")
-        gr.Markdown(
-            f"Recherche hybride, vectorielle et lexicale dans le contenu des documents.<br>"
-            f"*(Modèles actifs : LLM <code>{llm_model}</code> | Embedding <code>{embedding_model}</code>)*"
-        )
         if startup_warning:
             gr.Markdown(f"> **Avertissement :** {startup_warning}")
-        with gr.Row(elem_classes=["search-layout"]):
-            with gr.Column(scale=2, elem_classes=["search-query"]):
-                query_input = gr.Textbox(
-                    label="Votre recherche",
-                    placeholder="Entrez vos mots-clés ou une question...",
-                    lines=2,
-                )
-            with gr.Column(scale=1, elem_classes=["search-options"]):
-                mode_input = gr.CheckboxGroup(
-                    choices=list(MODE_MAPPING),
-                    value=["Hybride (recommandé)"],
-                    label="Modes de recherche",
-                    info="Vous pouvez en sélectionner plusieurs.",
-                )
-                llm_desc_checkbox = gr.Checkbox(
-                    label="Activer les descriptions et la synthèse IA (LLM)",
-                    value=False,
-                    info="Optionnel. Laisser décoché pour une recherche instantanée.",
-                )
-                search_button = gr.Button("Rechercher", variant="primary")
+        setup_status = gr.Markdown()
+        with gr.Column(visible=not has_database) as setup_panel:
+            gr.Markdown(
+                "Aucun index de recherche n'est disponible ou il est incomplet. "
+                "Sélectionnez un dossier pour créer l'index. Seuls les formats "
+                "pris en charge par le projet seront indexés."
+            )
+            setup_directory_button = gr.Button(
+                "Ouvrir un dossier", variant="primary"
+            )
 
-        results_output = gr.HTML(elem_classes=["results-output"])
+        with gr.Column(visible=has_database) as search_panel:
+            gr.Markdown(
+                f"Recherche hybride, vectorielle et lexicale dans le contenu des documents.<br>"
+                f"*(Modèles actifs : LLM <code>{llm_model}</code> | Embedding <code>{embedding_model}</code>)*"
+            )
+            gr.Markdown("### Filtres de recherche")
+            with gr.Row():
+                extension_filter = gr.CheckboxGroup(
+                    choices=sorted(SUPPORTED_FORMATS),
+                    value=sorted(SUPPORTED_FORMATS),
+                    label="Extensions",
+                    info="Toutes les extensions prises en charge sont sélectionnées.",
+                )
+                with gr.Column():
+                    open_directory_button = gr.Button("Ouvrir un dossier")
+                    selected_directory_label = gr.Textbox(
+                        value=selected_directory or "Tous les dossiers indexés",
+                        label="Dossier de départ",
+                        lines=2,
+                        interactive=False,
+                    )
 
-        search_button.click(
-            fn=rechercher_ui,
-            inputs=[query_input, mode_input, llm_desc_checkbox],
-            outputs=[results_output, search_button],
-            show_progress="hidden",
-        )
-        query_input.submit(
-            fn=rechercher_ui,
-            inputs=[query_input, mode_input, llm_desc_checkbox],
-            outputs=[results_output, search_button],
-            show_progress="hidden",
+            directory_state = gr.State(selected_directory)
+
+            with gr.Row(elem_classes=["search-layout"]):
+                with gr.Column(scale=2, elem_classes=["search-query"]):
+                    query_input = gr.Textbox(
+                        label="Votre recherche",
+                        placeholder="Entrez vos mots-clés ou une question...",
+                        lines=2,
+                    )
+                with gr.Column(scale=1, elem_classes=["search-options"]):
+                    mode_input = gr.CheckboxGroup(
+                        choices=list(MODE_MAPPING),
+                        value=["Hybride (recommandé)"],
+                        label="Modes de recherche",
+                        info="Vous pouvez en sélectionner plusieurs.",
+                    )
+                    llm_desc_checkbox = gr.Checkbox(
+                        label="Activer les descriptions et la synthèse IA (LLM)",
+                        value=False,
+                        info="Optionnel. Laisser décoché pour une recherche instantanée.",
+                    )
+                    search_button = gr.Button("Rechercher", variant="primary")
+
+            results_output = gr.HTML(elem_classes=["results-output"])
+
+            open_directory_button.click(
+                fn=choose_search_directory,
+                outputs=[directory_state, selected_directory_label],
+                show_progress="minimal",
+            )
+            search_button.click(
+                fn=rechercher_ui,
+                inputs=[
+                    query_input,
+                    mode_input,
+                    llm_desc_checkbox,
+                    extension_filter,
+                    directory_state,
+                ],
+                outputs=[results_output, search_button],
+                show_progress="hidden",
+            )
+            query_input.submit(
+                fn=rechercher_ui,
+                inputs=[
+                    query_input,
+                    mode_input,
+                    llm_desc_checkbox,
+                    extension_filter,
+                    directory_state,
+                ],
+                outputs=[results_output, search_button],
+                show_progress="hidden",
+            )
+
+        setup_directory_button.click(
+            fn=choose_initial_directory,
+            outputs=[
+                setup_status,
+                setup_panel,
+                search_panel,
+                directory_state,
+                selected_directory_label,
+            ],
+            show_progress="minimal",
         )
     return demo
+
+
+async def index_selected_folder(folder_path: str | None):
+    if not folder_path:
+        return (
+            "Sélectionnez un dossier contenant des documents.",
+            gr.update(visible=True),
+            gr.update(visible=False),
+            gr.update(),
+            gr.update(),
+        )
+
+    directory = Path(folder_path).expanduser()
+    if not directory.is_dir():
+        return (
+            "Le chemin sélectionné n'est pas un dossier valide.",
+            gr.update(visible=True),
+            gr.update(visible=False),
+            gr.update(),
+            gr.update(),
+        )
+
+    indexed_chunks = await index_directory_exclusive(directory)
+    if indexed_chunks == 0:
+        return (
+            "Aucun fragment n'a été indexé. Vérifiez le contenu du dossier, "
+            "les extensions prises en charge et la disponibilité d'Ollama.",
+            gr.update(visible=True),
+            gr.update(visible=False),
+            gr.update(),
+            gr.update(),
+        )
+
+    selected_directory = _save_selected_directory(directory)
+    return (
+        f"Indexation terminée : {indexed_chunks} fragment(s) ajouté(s).",
+        gr.update(visible=False),
+        gr.update(visible=True),
+        selected_directory,
+        selected_directory,
+    )
+
+
+async def select_search_directory(
+    folder_path: str, should_index: bool
+):
+    directory = Path(folder_path).expanduser()
+    if not directory.is_dir():
+        return (
+            None,
+            "Le chemin sélectionné n'est pas un dossier valide.",
+        )
+
+    directory = directory.resolve()
+    if should_index:
+        indexed_chunks = await index_directory_exclusive(directory)
+        status = (
+            f"{indexed_chunks} fragment(s) indexé(s) depuis ce dossier. "
+            "Seuls les formats pris en charge sont indexés."
+        )
+    else:
+        status = "Dossier sélectionné pour limiter la recherche sans indexer."
+
+    selected_directory = _save_selected_directory(directory)
+    gr.Info(status)
+    return selected_directory, selected_directory
+
+
+def _ask_native_directory_and_indexing() -> tuple[str | None, bool]:
+    import tkinter as tk
+    from tkinter import filedialog, messagebox
+
+    root = tk.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    try:
+        folder_path = filedialog.askdirectory(
+            parent=root,
+            title="Choisir le dossier de départ",
+        )
+        if not folder_path:
+            return None, False
+
+        should_index = messagebox.askyesno(
+            "Indexer le dossier ?",
+            "Indexer ce dossier remplacera l'index actuel. Seuls les fichiers "
+            "aux extensions prises en charge par le projet seront conservés.\n\n"
+            "Oui : remplacer l'index avec ce dossier.\n"
+            "Non : utiliser le dossier uniquement comme filtre de recherche.",
+            parent=root,
+        )
+        return folder_path, should_index
+    finally:
+        root.destroy()
+
+
+async def choose_search_directory():
+    folder_path, should_index = await asyncio.to_thread(
+        _ask_native_directory_and_indexing
+    )
+    if not folder_path:
+        return gr.update(), gr.update()
+    return await select_search_directory(folder_path, should_index)
+
+
+async def choose_initial_directory():
+    folder_path, should_index = await asyncio.to_thread(
+        _ask_native_directory_and_indexing
+    )
+    if not folder_path:
+        return (
+            "Sélection de dossier annulée.",
+            gr.update(visible=True),
+            gr.update(visible=False),
+            gr.update(),
+            gr.update(),
+        )
+    if not should_index:
+        return (
+            "Indexation annulée. Confirmez l'indexation pour créer la base de données.",
+            gr.update(visible=True),
+            gr.update(visible=False),
+            gr.update(),
+            gr.update(),
+        )
+    return await index_selected_folder(folder_path)
 
 
 def __getattr__(name: str):

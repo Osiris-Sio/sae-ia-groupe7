@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from pathlib import Path
 import sys
 from typing import Any
@@ -79,6 +80,29 @@ def _get_lexical_store() -> LexicalStore:
     return _lexical_store
 
 
+def get_indexed_directory() -> Path | None:
+    """Infère le dossier source commun des documents actuellement indexés."""
+    source_directories = {
+        Path(source_path).expanduser().resolve().parent
+        for source_path in _get_lexical_store().source_paths()
+    }
+    if not source_directories:
+        return None
+
+    try:
+        common_directory = Path(
+            os.path.commonpath([str(directory) for directory in source_directories])
+        )
+    except ValueError:
+        return None
+
+    if len(source_directories) > 1 and common_directory == Path(
+        common_directory.anchor
+    ):
+        return None
+    return common_directory if common_directory.is_dir() else None
+
+
 async def index_directory(path: str | Path) -> int:
     """
     Indexe, de bout en bout, tous les fichiers pris en charge d'un répertoire (recherche récursive)
@@ -110,6 +134,24 @@ async def index_directory(path: str | Path) -> int:
         "Indexation terminée : %d chunk(s) ajouté(s) depuis %s", total_chunks, path
     )
     return total_chunks
+
+
+async def index_directory_exclusive(path: str | Path) -> int:
+    """Indexe un dossier puis retire de l'index les sources des autres dossiers."""
+    directory = Path(path).expanduser().resolve()
+    indexed_chunks = await index_directory(directory)
+    if indexed_chunks == 0:
+        return 0
+
+    removed_vectors = _get_vector_store().delete_documents_outside_directory(directory)
+    removed_lexical = _get_lexical_store().delete_documents_outside_directory(directory)
+    logger.info(
+        "Index limité à %s : %d ancien(s) vecteur(s) et %d chunk(s) lexical(aux) supprimé(s)",
+        directory,
+        removed_vectors,
+        removed_lexical,
+    )
+    return indexed_chunks
 
 
 async def _index_file(file_path: Path) -> int:
@@ -160,7 +202,8 @@ async def _index_file(file_path: Path) -> int:
 
     if ids:
         # Stockage dans le store vectoriel (ChromaDB)
-        _get_vector_store().add_documents(
+        _get_vector_store().replace_document(
+            document_id=document_id,
             ids=ids,
             embeddings=embeddings,
             documents=documents,
@@ -168,7 +211,8 @@ async def _index_file(file_path: Path) -> int:
         )
 
         # Stockage simultané dans le store lexical (BM25) avec les mêmes chunk_ids
-        _get_lexical_store().add_documents(
+        _get_lexical_store().replace_document(
+            document_id=document_id,
             ids=ids,
             documents=documents,
             metadatas=metadatas,
@@ -180,7 +224,11 @@ async def _index_file(file_path: Path) -> int:
 
 
 async def search_mixed(
-    query: str, mode: str = "hybrid", k: int | None = None
+    query: str,
+    mode: str = "hybrid",
+    k: int | None = None,
+    extensions: set[str] | list[str] | None = None,
+    start_directory: str | Path | None = None,
 ) -> list[dict]:
     """
     Recherche multi-mode : oriente vers le store lexical, le store vectoriel, ou combine les deux en mode hybride.
@@ -204,6 +252,45 @@ async def search_mixed(
             f"Mode de recherche inconnu : '{mode}'. Valeurs acceptées : 'vectorial', 'lexical', 'hybrid'."
         )
 
+    normalized_extensions = {
+        f".{extension.lower().lstrip('.')}" for extension in (extensions or [])
+    }
+    directory = (
+        Path(start_directory).expanduser().resolve()
+        if start_directory is not None and str(start_directory).strip()
+        else None
+    )
+    if directory is not None and not directory.is_dir():
+        raise ValueError(f"Le dossier de départ n'existe pas : {directory}")
+
+    format_filter = (
+        {"format": {"$in": sorted(ext.lstrip(".") for ext in normalized_extensions)}}
+        if normalized_extensions
+        else None
+    )
+
+    def apply_filters(results: list[dict]) -> list[dict]:
+        if not normalized_extensions and directory is None:
+            return results
+
+        filtered = []
+        for result in results:
+            source_path = result.get("source_path")
+            if not source_path:
+                continue
+            if (
+                normalized_extensions
+                and Path(source_path).suffix.lower() not in normalized_extensions
+            ):
+                continue
+            if directory is not None:
+                try:
+                    Path(source_path).expanduser().resolve().relative_to(directory)
+                except ValueError:
+                    continue
+            filtered.append(result)
+        return filtered
+
     # Mode 1 : Recherche vectorielle pure
     if mode == "vectorial":
         try:
@@ -213,38 +300,86 @@ async def search_mixed(
         except Exception as e:
             logger.error("Échec de l'embedding : %s", e)
             return []
+        vector_store = _get_vector_store()
+        vector_count = vector_store.count() if directory is not None else resolved_k
+        if vector_count == 0:
+            return []
+        search_options = {"where": format_filter} if format_filter else {}
         raw_results = await asyncio.to_thread(
-            lambda: _get_vector_store().search(embedding=query_embedding, k=resolved_k)
+            lambda: vector_store.search(
+                embedding=query_embedding,
+                k=max(vector_count, resolved_k) if directory is not None else resolved_k,
+                **search_options,
+            )
         )
-        return utils.format_search_results(raw_results)
+        return apply_filters(utils.format_search_results(raw_results))[:resolved_k]
 
     # Mode 2 : Recherche lexicale pure
     if mode == "lexical":
-        raw_results = await asyncio.to_thread(
-            lambda: _get_lexical_store().search(query=query, k=resolved_k)
+        lexical_store = _get_lexical_store()
+        lexical_count = lexical_store.count() if directory is not None else resolved_k
+        if lexical_count == 0:
+            return []
+        search_options = (
+            {"formats": normalized_extensions} if normalized_extensions else {}
         )
-        return utils.format_search_results(raw_results)
+        raw_results = await asyncio.to_thread(
+            lambda: lexical_store.search(
+                query=query,
+                k=max(lexical_count, resolved_k)
+                if directory is not None
+                else resolved_k,
+                **search_options,
+            )
+        )
+        return apply_filters(utils.format_search_results(raw_results))[:resolved_k]
 
     # Mode 3 : Recherche hybride (RRF - Reciprocal Rank Fusion)
     try:
         query_embedding = await get_embedding(query)
-        vec_raw = await asyncio.to_thread(
-            lambda: _get_vector_store().search(
-                embedding=query_embedding, k=resolved_k * 2
+        vector_store = _get_vector_store()
+        vector_count = vector_store.count() if directory is not None else resolved_k * 2
+        if vector_count == 0:
+            vec_raw = {}
+        else:
+            search_options = {"where": format_filter} if format_filter else {}
+            vec_raw = await asyncio.to_thread(
+                lambda: vector_store.search(
+                    embedding=query_embedding,
+                    k=max(vector_count, resolved_k * 2)
+                    if directory is not None
+                    else resolved_k * 2,
+                    **search_options,
+                )
             )
-        )
     except OllamaError:
         raise
     except Exception as e:
         logger.error("Échec de la partie vectorielle en mode hybride : %s", e)
         vec_raw = {}
 
-    lex_raw = await asyncio.to_thread(
-        lambda: _get_lexical_store().search(query=query, k=resolved_k * 2)
+    lexical_store = _get_lexical_store()
+    lexical_count = (
+        lexical_store.count() if directory is not None else resolved_k * 2
     )
+    lexical_search_options = (
+        {"formats": normalized_extensions} if normalized_extensions else {}
+    )
+    if lexical_count == 0:
+        lex_raw = {}
+    else:
+        lex_raw = await asyncio.to_thread(
+            lambda: lexical_store.search(
+                query=query,
+                k=max(lexical_count, resolved_k * 2)
+                if directory is not None
+                else resolved_k * 2,
+                **lexical_search_options,
+            )
+        )
 
-    vec_results = utils.format_search_results(vec_raw)
-    lex_results = utils.format_search_results(lex_raw)
+    vec_results = apply_filters(utils.format_search_results(vec_raw))
+    lex_results = apply_filters(utils.format_search_results(lex_raw))
 
     return _reciprocal_rank_fusion(vec_results, lex_results, k=resolved_k)
 

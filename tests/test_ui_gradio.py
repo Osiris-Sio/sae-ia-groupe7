@@ -1,4 +1,5 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -312,6 +313,167 @@ class GradioSearchTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Tokens générés/seconde :", result)
         self.assertIn("45.2 tokens/s", result)
         self.assertIn("Score brut", result)
+        self.assertIn("color:var(--body-text-color)", result)
+
+    async def test_rechercher_passes_selected_filters_to_search(self):
+        selected_directory = Path.cwd()
+        with patch.object(
+            ui_gradio, "search_mixed", new_callable=AsyncMock, return_value=[]
+        ) as search:
+            await ui_gradio.rechercher(
+                "recherche",
+                ["Lexical (Mots-clés)"],
+                False,
+                selected_extensions=[".txt"],
+                start_directory=str(selected_directory),
+            )
+
+        search.assert_awaited_once_with(
+            query="recherche",
+            mode="lexical",
+            k=ui_gradio._default_top_k(),
+            extensions=[".txt"],
+            start_directory=str(selected_directory.resolve()),
+        )
+
+    async def test_rechercher_rejects_invalid_start_directory(self):
+        with patch.object(
+            ui_gradio, "search_mixed", new_callable=AsyncMock
+        ) as search:
+            with patch.object(ui_gradio.gr, "Warning") as warning:
+                result = await ui_gradio.rechercher(
+                    "recherche",
+                    ["Lexical (Mots-clés)"],
+                    False,
+                    start_directory=str(Path.cwd() / "dossier-inexistant"),
+                )
+
+        self.assertIn("dossier de départ valide", result)
+        warning.assert_called_once()
+        search.assert_not_awaited()
+
+    def test_create_interface_selects_all_extensions_by_default(self):
+        with patch.object(ui_gradio, "_database_available", return_value=True):
+            interface = ui_gradio.create_interface()
+
+        extension_components = [
+            component
+            for component in interface.config["components"]
+            if component.get("props", {}).get("label") == "Extensions"
+        ]
+        self.assertEqual(len(extension_components), 1)
+        self.assertEqual(
+            extension_components[0]["props"]["value"],
+            sorted(ui_gradio.SUPPORTED_FORMATS),
+        )
+
+    async def test_initial_indexing_displays_selected_directory(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            selected_directory = Path(temp_dir).resolve()
+            data_directory = Path(temp_dir) / "data"
+            chroma_directory = data_directory / "chroma"
+            with (
+                patch.object(
+                    ui_gradio.asyncio,
+                    "to_thread",
+                    new_callable=AsyncMock,
+                    return_value=(str(selected_directory), True),
+                ),
+                patch.object(
+                    ui_gradio, "_data_directory", return_value=data_directory
+                ),
+                patch.object(
+                    ui_gradio,
+                    "_chroma_persist_directory",
+                    return_value=chroma_directory,
+                ),
+                patch.object(
+                    ui_gradio,
+                    "index_directory_exclusive",
+                    new_callable=AsyncMock,
+                    return_value=2,
+                ),
+            ):
+                result = await ui_gradio.choose_initial_directory()
+
+            self.assertEqual(len(result), 5)
+            self.assertEqual(result[3], str(selected_directory))
+            self.assertEqual(result[4], str(selected_directory))
+
+    async def test_selected_directory_is_persisted_and_restored(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_directory = Path(temp_dir)
+            chroma_directory = data_directory / "chroma"
+            selected_directory = data_directory / "documents"
+            selected_directory.mkdir()
+            expected_path = str(selected_directory.resolve())
+
+            with (
+                patch.object(
+                    ui_gradio,
+                    "index_directory_exclusive",
+                    new_callable=AsyncMock,
+                    return_value=1,
+                ),
+                patch.object(
+                    ui_gradio, "_data_directory", return_value=data_directory
+                ),
+                patch.object(
+                    ui_gradio,
+                    "_chroma_persist_directory",
+                    return_value=chroma_directory,
+                ),
+            ):
+                result = await ui_gradio.index_selected_folder(
+                    str(selected_directory)
+                )
+                restored_path = ui_gradio._load_selected_directory()
+
+            self.assertEqual(result[3], expected_path)
+            self.assertEqual(result[4], expected_path)
+            self.assertEqual(restored_path, expected_path)
+
+    def test_create_interface_recovers_directory_from_existing_index(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_directory = Path(temp_dir) / "data"
+            chroma_directory = data_directory / "chroma"
+            selected_directory = Path(temp_dir) / "documents"
+            data_directory.mkdir()
+            selected_directory.mkdir()
+            expected_path = str(selected_directory.resolve())
+
+            with (
+                patch.object(
+                    ui_gradio, "_data_directory", return_value=data_directory
+                ),
+                patch.object(
+                    ui_gradio,
+                    "_chroma_persist_directory",
+                    return_value=chroma_directory,
+                ),
+                patch.object(
+                    ui_gradio, "_database_available", return_value=True
+                ),
+                patch.object(
+                    ui_gradio,
+                    "get_indexed_directory",
+                    return_value=selected_directory,
+                ),
+            ):
+                interface = ui_gradio.create_interface()
+
+            directory_component = next(
+                component
+                for component in interface.config["components"]
+                if component.get("props", {}).get("label") == "Dossier de départ"
+            )
+            self.assertEqual(directory_component["props"]["value"], expected_path)
+            self.assertEqual(
+                (chroma_directory / ".selected_directory").read_text(
+                    encoding="utf-8"
+                ),
+                expected_path,
+            )
 
 
 def test_create_interface_configures_responsive_layout(self):

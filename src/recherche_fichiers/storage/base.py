@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import sqlite3
+from typing import Any
 
 import chromadb
 
@@ -80,35 +81,37 @@ class LexicalStore:
         # Enregistre la création des tables.
         self.connection.commit()
 
-    def add_documents(
+    def replace_document(
         self,
+        document_id: str,
         ids: list[str],
         documents: list[str],
-        metadatas: list[dict] | None = None,
+        metadatas: list[dict],
     ) -> None:
-        """Ajoute les chunks et leurs métadonnées dans SQLite."""
-
-        # Arrête la fonction si aucun chunk n'est fourni.
+        """Remplace en une transaction tous les chunks d'un document."""
         if not ids:
             return
-
-        # Vérifie que les listes ont la même longueur.
         if len(ids) != len(documents):
             raise ValueError("ids et documents doivent avoir la même longueur.")
-
-        # Vérifie qu'il y a une métadonnée par chunk.
-        if metadatas is not None and len(metadatas) != len(ids):
+        if len(metadatas) != len(ids):
             raise ValueError("metadatas doit avoir la même longueur que ids.")
 
-        # Convertit les métadonnées en JSON pour les enregistrer dans SQLite.
-        metadata_values = (
-            [json.dumps(metadata) for metadata in metadatas]
-            if metadatas is not None
-            else [None] * len(ids)
-        )
-
-        # Ajoute les chunks à la table et à l'index lexical.
+        metadata_values = [json.dumps(metadata) for metadata in metadatas]
         with self.connection:
+            self.connection.execute(
+                """
+                DELETE FROM chunks_fts
+                WHERE id IN (
+                    SELECT id FROM documents
+                    WHERE json_extract(metadata, '$.document_id') = ?
+                )
+                """,
+                (document_id,),
+            )
+            self.connection.execute(
+                "DELETE FROM documents WHERE json_extract(metadata, '$.document_id') = ?",
+                (document_id,),
+            )
             self.connection.executemany(
                 "INSERT INTO documents (id, content, metadata) VALUES (?, ?, ?)",
                 zip(ids, documents, metadata_values),
@@ -118,7 +121,45 @@ class LexicalStore:
                 zip(ids, documents),
             )
 
-    def search(self, query: str, k: int | None = None) -> dict:
+    def delete_documents_outside_directory(self, directory: str | Path) -> int:
+        """Supprime les chunks dont la source n'appartient pas au dossier retenu."""
+        root = Path(directory).expanduser().resolve()
+        rows = self.connection.execute(
+            "SELECT id, metadata FROM documents"
+        ).fetchall()
+        ids_to_delete: list[str] = []
+        for document_id, metadata_json in rows:
+            metadata = json.loads(metadata_json) if metadata_json else {}
+            source_path = metadata.get("source_path")
+            if not source_path:
+                ids_to_delete.append(document_id)
+                continue
+            try:
+                Path(source_path).expanduser().resolve().relative_to(root)
+            except (TypeError, ValueError):
+                ids_to_delete.append(document_id)
+
+        if not ids_to_delete:
+            return 0
+
+        placeholders = ", ".join("?" for _ in ids_to_delete)
+        with self.connection:
+            self.connection.execute(
+                f"DELETE FROM chunks_fts WHERE id IN ({placeholders})",
+                ids_to_delete,
+            )
+            self.connection.execute(
+                f"DELETE FROM documents WHERE id IN ({placeholders})",
+                ids_to_delete,
+            )
+        return len(ids_to_delete)
+
+    def search(
+        self,
+        query: str,
+        k: int | None = None,
+        formats: set[str] | None = None,
+    ) -> dict:
         """Recherche les k chunks les mieux classés par BM25."""
         resolved_k = _default_top_k() if k is None else k
 
@@ -139,20 +180,33 @@ class LexicalStore:
 
         # Encadrement de chaque token pour forcer une recherche de termes littéraux sécurisée.
         safe_query = " ".join(f'"{token}"' for token in tokens)
+        normalized_formats = {
+            file_format.lower().lstrip(".") for file_format in (formats or set())
+        }
+        where_clauses = ["chunks_fts MATCH ?"]
+        parameters: list[str | int] = [safe_query]
+        if normalized_formats:
+            placeholders = ", ".join("?" for _ in normalized_formats)
+            where_clauses.append(
+                "LOWER(json_extract(documents.metadata, '$.format')) "
+                f"IN ({placeholders})"
+            )
+            parameters.extend(sorted(normalized_formats))
+        parameters.append(resolved_k)
 
         try:
             # Recherche les chunks correspondants et les classe avec BM25.
             rows = self.connection.execute(
-                """
+                f"""
                 SELECT chunks_fts.id, chunks_fts.content, documents.metadata,
                        bm25(chunks_fts) AS score
                 FROM chunks_fts
                 JOIN documents ON documents.id = chunks_fts.id
-                WHERE chunks_fts MATCH ?
+                WHERE {" AND ".join(where_clauses)}
                 ORDER BY score
                 LIMIT ?
                 """,
-                (safe_query, resolved_k),
+                parameters,
             ).fetchall()
         except sqlite3.OperationalError:
             rows = []
@@ -170,6 +224,27 @@ class LexicalStore:
     def close(self) -> None:
         """Ferme la connexion SQLite."""
         self.connection.close()
+
+    def count(self) -> int:
+        """Retourne le nombre de documents indexés."""
+        return int(
+            self.connection.execute("SELECT COUNT(*) FROM documents").fetchone()[0]
+        )
+
+    def source_paths(self) -> list[str]:
+        """Retourne les chemins source uniques présents dans les métadonnées."""
+        rows = self.connection.execute(
+            """
+            SELECT DISTINCT json_extract(metadata, '$.source_path')
+            FROM documents
+            WHERE metadata IS NOT NULL
+            """
+        ).fetchall()
+        return sorted(
+            source_path
+            for (source_path,) in rows
+            if isinstance(source_path, str) and source_path
+        )
 
 
 class VectorStore:
@@ -199,44 +274,70 @@ class VectorStore:
         # Récupère ou crée la collection.
         self.collection = self.client.get_or_create_collection(name=resolved_collection)
 
-    def add_documents(
+    def replace_document(
         self,
+        document_id: str,
         ids: list[str],
         documents: list[str],
         embeddings: list[list[float]],
-        metadatas: list[dict] | None = None,
+        metadatas: list[dict],
     ) -> None:
-        """
-        Ajoute les chunks et leurs embeddings dans ChromaDB.
-        """
-
-        # Arrête la fonction si aucun chunk n'est fourni.
+        """Met à jour les chunks d'un document et supprime ses anciens chunks."""
         if not ids:
             return
-
-        # Vérifie que les listes ont la même longueur.
         if not (len(ids) == len(documents) == len(embeddings)):
             raise ValueError(
-                "ids, documents et embeddings doivent avoir " "la même longueur."
+                "ids, documents et embeddings doivent avoir la même longueur."
             )
-
-        # Vérifie qu'il y a une métadonnée par chunk.
-        if metadatas is not None and len(metadatas) != len(ids):
+        if len(metadatas) != len(ids):
             raise ValueError("metadatas doit avoir la même longueur que ids.")
 
-        # Ajoute les données dans ChromaDB.
-        self.collection.add(
+        existing_ids = set(
+            self.collection.get(
+                where={"document_id": document_id},
+                include=["metadatas"],
+            )["ids"]
+        )
+        self.collection.upsert(
             ids=ids,
             documents=documents,
             embeddings=embeddings,
             metadatas=metadatas,
         )
+        obsolete_ids = sorted(existing_ids.difference(ids))
+        if obsolete_ids:
+            self.collection.delete(ids=obsolete_ids)
+
+    def delete_documents_outside_directory(self, directory: str | Path) -> int:
+        """Supprime les vecteurs dont la source n'appartient pas au dossier retenu."""
+        root = Path(directory).expanduser().resolve()
+        records = self.collection.get(include=["metadatas"])
+        record_ids = records["ids"]
+        record_metadatas = records.get("metadatas")
+        if record_metadatas is None:
+            record_metadatas = [None] * len(record_ids)
+
+        ids_to_delete: list[str] = []
+        for chunk_id, metadata in zip(record_ids, record_metadatas):
+            source_path = (metadata or {}).get("source_path")
+            if not source_path:
+                ids_to_delete.append(chunk_id)
+                continue
+            try:
+                Path(source_path).expanduser().resolve().relative_to(root)
+            except (TypeError, ValueError):
+                ids_to_delete.append(chunk_id)
+
+        if ids_to_delete:
+            self.collection.delete(ids=ids_to_delete)
+        return len(ids_to_delete)
 
     def search(
         self,
         query_embedding: list[float] | None = None,
         k: int | None = None,
         embedding: list[float] | None = None,
+        where: dict[str, Any] | None = None,
     ) -> dict:
         """
         Recherche les k chunks les plus proches.
@@ -250,7 +351,14 @@ class VectorStore:
             raise ValueError("k doit être supérieur à 0.")
 
         # Recherche les chunks les plus similaires.
-        return self.collection.query(
-            query_embeddings=[target_embedding],
-            n_results=resolved_k,
-        )
+        query_options: dict[str, Any] = {
+            "query_embeddings": [target_embedding],
+            "n_results": resolved_k,
+        }
+        if where is not None:
+            query_options["where"] = where
+        return self.collection.query(**query_options)
+
+    def count(self) -> int:
+        """Retourne le nombre de vecteurs indexés."""
+        return int(self.collection.count())
