@@ -18,6 +18,62 @@ RESPONSIVE_CSS = """
 .results-output .results-table {
     overflow-wrap: anywhere;
 }
+#indexing-modal {
+    position: fixed !important;
+    top: 50% !important;
+    left: 50% !important;
+    z-index: 10000 !important;
+    transform: translate(-50%, -50%);
+    box-sizing: border-box;
+    width: min(calc(100vw - 2rem), 28rem) !important;
+    height: auto !important;
+    min-height: 0 !important;
+    align-items: center;
+    justify-content: center;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: transparent !important;
+}
+#indexing-modal .indexing-modal-card {
+    width: 100%;
+    height: auto !important;
+    min-height: 0 !important;
+    flex: 0 0 auto !important;
+    align-items: center;
+    gap: 0.65rem !important;
+    padding: 1rem !important;
+    border-radius: 0.75rem;
+    background: var(--block-background-fill);
+    color: var(--body-text-color);
+    text-align: center;
+    box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.25);
+}
+#indexing-modal .indexing-title {
+    max-height: 40vh;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+}
+#indexing-modal .indexing-title p,
+#indexing-modal .indexing-elapsed p {
+    margin: 0;
+}
+#indexing-modal .indexing-title p {
+    text-align: center;
+}
+.indexing-spinner {
+    width: 1.5rem;
+    height: 1.5rem;
+    margin: 0 auto;
+    border: 3px solid rgba(127, 127, 127, 0.3);
+    border-top-color: #2563eb;
+    border-radius: 50%;
+    animation: indexing-spinner-rotation 0.8s linear infinite;
+}
+@keyframes indexing-spinner-rotation {
+    to {
+        transform: rotate(360deg);
+    }
+}
 @media (max-width: 768px) {
     .search-layout > .search-query,
     .search-layout > .search-options {

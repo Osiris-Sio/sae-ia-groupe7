@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 from html import escape
+import logging
 import os
 from pathlib import Path
 import re
@@ -28,6 +29,19 @@ if str(_src_dir) not in sys.path:
     sys.path.insert(0, str(_src_dir))
 
 import gradio as gr
+
+logger = logging.getLogger(__name__)
+
+
+class IndexingError(Exception):
+    """Erreur d'indexation destinée à être présentée dans l'interface."""
+
+
+_NO_INDEXED_FILES_MESSAGE = (
+    "Aucun fichier n'a pu être indexé. Vérifiez que le dossier contient "
+    "des fichiers avec une extension prise en charge, qu'ils ne sont pas "
+    "vides et qu'Ollama est disponible."
+)
 
 try:
     from markdown_it import MarkdownIt
@@ -645,11 +659,6 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
 
             results_output = gr.HTML(elem_classes=["results-output"])
 
-            open_directory_button.click(
-                fn=choose_search_directory,
-                outputs=[directory_state, selected_directory_label],
-                show_progress="minimal",
-            )
             search_button.click(
                 fn=rechercher_ui,
                 inputs=[
@@ -675,7 +684,38 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
                 show_progress="hidden",
             )
 
-        setup_directory_button.click(
+        # Empiler chargement, temps et action évite d'étirer le popup.
+        with gr.Column(visible=False, elem_id="indexing-modal") as indexing_modal:
+            with gr.Column(elem_classes=["indexing-modal-card"]):
+                indexing_spinner = gr.HTML(
+                    '<div class="indexing-spinner" role="status" '
+                    'aria-label="Indexation en cours"></div>'
+                )
+                indexing_title = gr.Markdown(
+                    "Indexation des fichiers en cours...",
+                    elem_classes=["indexing-title"],
+                )
+                indexing_elapsed = gr.Markdown(
+                    "Indexation en cours : 0 s",
+                    elem_classes=["indexing-elapsed"],
+                )
+                cancel_indexing_button = gr.Button(
+                    "Annuler", variant="stop"
+                )
+
+        search_directory_event = open_directory_button.click(
+            fn=choose_search_directory,
+            outputs=[
+                directory_state,
+                selected_directory_label,
+                indexing_modal,
+                indexing_elapsed,
+                indexing_title,
+                indexing_spinner,
+            ],
+            show_progress="hidden",
+        )
+        setup_directory_event = setup_directory_button.click(
             fn=choose_initial_directory,
             outputs=[
                 setup_status,
@@ -683,42 +723,34 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
                 search_panel,
                 directory_state,
                 selected_directory_label,
+                indexing_modal,
+                indexing_elapsed,
+                indexing_title,
+                indexing_spinner,
             ],
-            show_progress="minimal",
+            show_progress="hidden",
+        )
+        cancel_indexing_button.click(
+            fn=cancel_indexing,
+            outputs=[setup_status, indexing_modal],
+            cancels=[search_directory_event, setup_directory_event],
+            show_progress="hidden",
         )
     return demo
 
 
 async def index_selected_folder(folder_path: str | None):
     if not folder_path:
-        return (
-            "Sélectionnez un dossier contenant des documents.",
-            gr.update(visible=True),
-            gr.update(visible=False),
-            gr.update(),
-            gr.update(),
-        )
+        raise IndexingError("Sélectionnez un dossier contenant des documents.")
 
     directory = Path(folder_path).expanduser()
     if not directory.is_dir():
-        return (
-            "Le chemin sélectionné n'est pas un dossier valide.",
-            gr.update(visible=True),
-            gr.update(visible=False),
-            gr.update(),
-            gr.update(),
-        )
+        raise IndexingError("Le chemin sélectionné n'est pas un dossier valide.")
 
     indexed_chunks = await index_directory_exclusive(directory)
     if indexed_chunks == 0:
-        return (
-            "Aucun fragment n'a été indexé. Vérifiez le contenu du dossier, "
-            "les extensions prises en charge et la disponibilité d'Ollama.",
-            gr.update(visible=True),
-            gr.update(visible=False),
-            gr.update(),
-            gr.update(),
-        )
+        # Un index vide n'est pas un succès : le dossier ne sera pas mémorisé.
+        raise IndexingError(_NO_INDEXED_FILES_MESSAGE)
 
     selected_directory = _save_selected_directory(directory)
     return (
@@ -735,14 +767,14 @@ async def select_search_directory(
 ):
     directory = Path(folder_path).expanduser()
     if not directory.is_dir():
-        return (
-            None,
-            "Le chemin sélectionné n'est pas un dossier valide.",
-        )
+        raise IndexingError("Le chemin sélectionné n'est pas un dossier valide.")
 
     directory = directory.resolve()
     if should_index:
         indexed_chunks = await index_directory_exclusive(directory)
+        if indexed_chunks == 0:
+            # Ne pas changer le filtre si aucun document n'a été indexé.
+            raise IndexingError(_NO_INDEXED_FILES_MESSAGE)
         status = (
             f"{indexed_chunks} fragment(s) indexé(s) depuis ce dossier. "
             "Seuls les formats pris en charge sont indexés."
@@ -753,6 +785,20 @@ async def select_search_directory(
     selected_directory = _save_selected_directory(directory)
     gr.Info(status)
     return selected_directory, selected_directory
+
+
+def _indexing_error_message(error: Exception) -> str:
+    # L'erreur reste visible dans le popup et les détails inattendus sont consignés.
+    if isinstance(error, IndexingError):
+        logger.warning("Indexation impossible : %s", error)
+        details = str(error)
+    else:
+        logger.exception("Une erreur est survenue pendant l'indexation.")
+        details = str(error).strip() or type(error).__name__
+    return (
+        f"**Indexation impossible**\n\n{escape(details)}"
+        "\n\nCliquez sur **Annuler** pour fermer cette fenêtre."
+    )
 
 
 def _ask_native_directory_and_indexing() -> tuple[str | None, bool]:
@@ -788,8 +834,95 @@ async def choose_search_directory():
         _ask_native_directory_and_indexing
     )
     if not folder_path:
-        return gr.update(), gr.update()
-    return await select_search_directory(folder_path, should_index)
+        yield (
+            gr.update(),
+            gr.update(),
+            gr.update(visible=False),
+            gr.update(),
+            gr.update(),
+            gr.update(),
+        )
+        return
+
+    if not should_index:
+        try:
+            selected_directory, directory_label = await select_search_directory(
+                folder_path, should_index
+            )
+        except Exception as exc:
+            gr.Warning(str(exc))
+            yield (
+                gr.update(),
+                gr.update(),
+                gr.update(visible=False),
+                gr.update(),
+                gr.update(),
+                gr.update(),
+            )
+            return
+        yield (
+            selected_directory,
+            directory_label,
+            gr.update(visible=False),
+            gr.update(),
+            gr.update(),
+            gr.update(),
+        )
+        return
+
+    start_time = time.perf_counter()
+    yield (
+        gr.update(),
+        gr.update(),
+        gr.update(visible=True),
+        "Indexation en cours : 0 s",
+        "Indexation des fichiers en cours...",
+        gr.update(visible=True),
+    )
+    # La tâche séparée laisse le callback actualiser le chrono pendant l'indexation.
+    indexing_task = asyncio.create_task(
+        select_search_directory(folder_path, should_index)
+    )
+    try:
+        while not indexing_task.done():
+            await asyncio.wait((indexing_task,), timeout=1.0)
+            if not indexing_task.done():
+                elapsed_seconds = time.perf_counter() - start_time
+                yield (
+                    gr.update(),
+                    gr.update(),
+                    gr.update(visible=True),
+                    f"Indexation en cours : {elapsed_seconds:.0f} s",
+                    gr.update(),
+                    gr.update(visible=True),
+                )
+        selected_directory, directory_label = await indexing_task
+    except Exception as exc:
+        elapsed_seconds = time.perf_counter() - start_time
+        yield (
+            gr.update(),
+            gr.update(),
+            gr.update(visible=True),
+            f"Temps écoulé : {elapsed_seconds:.2f} s",
+            _indexing_error_message(exc),
+            gr.update(visible=False),
+        )
+        return
+    finally:
+        if not indexing_task.done():
+            # L'annulation du callback Gradio doit arrêter la tâche d'indexation aussi.
+            indexing_task.cancel()
+            await asyncio.gather(indexing_task, return_exceptions=True)
+
+    elapsed_seconds = time.perf_counter() - start_time
+    yield (
+        selected_directory,
+        directory_label,
+        gr.update(visible=False),
+        f"Temps d'indexation : {elapsed_seconds:.2f} s",
+        "Indexation des fichiers en cours...",
+        gr.update(visible=True),
+    )
 
 
 async def choose_initial_directory():
@@ -797,22 +930,95 @@ async def choose_initial_directory():
         _ask_native_directory_and_indexing
     )
     if not folder_path:
-        return (
+        yield (
             "Sélection de dossier annulée.",
             gr.update(visible=True),
             gr.update(visible=False),
             gr.update(),
             gr.update(),
+            gr.update(visible=False),
+            gr.update(),
+            "Indexation des fichiers en cours...",
+            gr.update(visible=True),
         )
+        return
     if not should_index:
-        return (
+        yield (
             "Indexation annulée. Confirmez l'indexation pour créer la base de données.",
             gr.update(visible=True),
             gr.update(visible=False),
             gr.update(),
             gr.update(),
+            gr.update(visible=False),
+            gr.update(),
+            "Indexation des fichiers en cours...",
+            gr.update(visible=True),
         )
-    return await index_selected_folder(folder_path)
+        return
+
+    yield (
+        "Indexation en cours...",
+        gr.update(visible=True),
+        gr.update(visible=False),
+        gr.update(),
+        gr.update(),
+        gr.update(visible=True),
+        "Indexation en cours : 0 s",
+        "Indexation des fichiers en cours...",
+        gr.update(visible=True),
+    )
+    start_time = time.perf_counter()
+    # Le callback peut ainsi actualiser le chronomètre sans bloquer l'interface.
+    indexing_task = asyncio.create_task(index_selected_folder(folder_path))
+    try:
+        while not indexing_task.done():
+            await asyncio.wait((indexing_task,), timeout=1.0)
+            if not indexing_task.done():
+                elapsed_seconds = time.perf_counter() - start_time
+                yield (
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(visible=True),
+                    f"Indexation en cours : {elapsed_seconds:.0f} s",
+                    gr.update(),
+                    gr.update(visible=True),
+                )
+        result = await indexing_task
+    except Exception as exc:
+        elapsed_seconds = time.perf_counter() - start_time
+        yield (
+            "Indexation impossible. Consultez le message dans la fenêtre.",
+            gr.update(visible=True),
+            gr.update(visible=False),
+            gr.update(),
+            gr.update(),
+            gr.update(visible=True),
+            f"Temps écoulé : {elapsed_seconds:.2f} s",
+            _indexing_error_message(exc),
+            gr.update(visible=False),
+        )
+        return
+    finally:
+        if not indexing_task.done():
+            # L'annulation du callback Gradio doit arrêter la tâche d'indexation aussi.
+            indexing_task.cancel()
+            await asyncio.gather(indexing_task, return_exceptions=True)
+
+    elapsed_seconds = time.perf_counter() - start_time
+    yield (
+        *result,
+        gr.update(visible=False),
+        f"Temps d'indexation : {elapsed_seconds:.2f} s",
+        "Indexation des fichiers en cours...",
+        gr.update(visible=True),
+    )
+
+
+def cancel_indexing():
+    return "Indexation annulée.", gr.update(visible=False)
 
 
 def __getattr__(name: str):
@@ -837,4 +1043,4 @@ if __name__ == "__main__":
         startup_warning = f"Pré-chargement des bases impossible : {exc}"
         print(f"[AVERTISSEMENT] {startup_warning}", flush=True)
     app = create_interface(startup_warning=startup_warning)
-    app.launch(debug=True, css=RESPONSIVE_CSS)
+    app.queue().launch(debug=True, css=RESPONSIVE_CSS)

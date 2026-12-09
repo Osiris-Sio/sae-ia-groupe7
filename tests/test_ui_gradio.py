@@ -1,3 +1,4 @@
+import asyncio
 import sys
 import tempfile
 import unittest
@@ -367,6 +368,25 @@ class GradioSearchTests(unittest.IsolatedAsyncioTestCase):
             sorted(ui_gradio.SUPPORTED_FORMATS),
         )
 
+    def test_create_interface_connects_cancel_to_both_indexing_events(self):
+        with patch.object(ui_gradio, "_database_available", return_value=True):
+            interface = ui_gradio.create_interface()
+
+        cancel_events = [
+            dependency
+            for dependency in interface.config["dependencies"]
+            if dependency.get("cancels")
+        ]
+        modal = next(
+            component
+            for component in interface.config["components"]
+            if component.get("props", {}).get("elem_id") == "indexing-modal"
+        )
+
+        self.assertEqual(len(cancel_events), 1)
+        self.assertEqual(len(cancel_events[0]["cancels"]), 2)
+        self.assertFalse(modal["props"]["visible"])
+
     async def test_initial_indexing_displays_selected_directory(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             selected_directory = Path(temp_dir).resolve()
@@ -394,11 +414,198 @@ class GradioSearchTests(unittest.IsolatedAsyncioTestCase):
                     return_value=2,
                 ),
             ):
-                result = await ui_gradio.choose_initial_directory()
+                results = [
+                    result
+                    async for result in ui_gradio.choose_initial_directory()
+                ]
 
-            self.assertEqual(len(result), 5)
-            self.assertEqual(result[3], str(selected_directory))
-            self.assertEqual(result[4], str(selected_directory))
+            self.assertEqual(len(results), 2)
+            self.assertTrue(results[0][5]["visible"])
+            self.assertEqual(results[0][6], "Indexation en cours : 0 s")
+            self.assertFalse(results[1][5]["visible"])
+            self.assertIn("Temps d'indexation :", results[1][6])
+            self.assertEqual(results[1][3], str(selected_directory))
+            self.assertEqual(results[1][4], str(selected_directory))
+
+    async def test_initial_indexing_shows_error_when_no_files_are_indexed(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            selected_directory = Path(temp_dir).resolve()
+            with (
+                patch.object(
+                    ui_gradio.asyncio,
+                    "to_thread",
+                    new_callable=AsyncMock,
+                    return_value=(str(selected_directory), True),
+                ),
+                patch.object(
+                    ui_gradio,
+                    "index_directory_exclusive",
+                    new_callable=AsyncMock,
+                    return_value=0,
+                ),
+            ):
+                results = [
+                    result
+                    async for result in ui_gradio.choose_initial_directory()
+                ]
+
+        self.assertEqual(len(results), 2)
+        self.assertTrue(results[-1][5]["visible"])
+        self.assertIn("extension prise en charge", results[-1][7])
+        self.assertFalse(results[-1][8]["visible"])
+
+    async def test_search_directory_shows_modal_while_indexing(self):
+        selected_directory = "C:\\documents"
+        with (
+            patch.object(
+                ui_gradio.asyncio,
+                "to_thread",
+                new_callable=AsyncMock,
+                return_value=(selected_directory, True),
+            ),
+            patch.object(
+                ui_gradio,
+                "select_search_directory",
+                new_callable=AsyncMock,
+                return_value=(selected_directory, selected_directory),
+            ),
+        ):
+            results = [
+                result async for result in ui_gradio.choose_search_directory()
+            ]
+
+        self.assertEqual(len(results), 2)
+        self.assertTrue(results[0][2]["visible"])
+        self.assertEqual(results[0][3], "Indexation en cours : 0 s")
+        self.assertFalse(results[1][2]["visible"])
+        self.assertIn("Temps d'indexation :", results[1][3])
+        self.assertEqual(results[1][:2], (selected_directory, selected_directory))
+
+    async def test_search_directory_displays_errors_inside_modal(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            selected_directory = str(Path(temp_dir).resolve())
+            failure_cases = (
+                (None, 0),
+                (RuntimeError("Stockage indisponible."), None),
+            )
+            for indexing_error, indexed_chunks in failure_cases:
+                with self.subTest(error=indexing_error or "aucun fichier indexé"):
+                    with (
+                        patch.object(
+                            ui_gradio.asyncio,
+                            "to_thread",
+                            new_callable=AsyncMock,
+                            return_value=(selected_directory, True),
+                        ),
+                        patch.object(
+                            ui_gradio,
+                            "index_directory_exclusive",
+                            new_callable=AsyncMock,
+                            side_effect=indexing_error,
+                            return_value=indexed_chunks,
+                        ),
+                    ):
+                        results = [
+                            result
+                            async for result in ui_gradio.choose_search_directory()
+                        ]
+
+                    self.assertTrue(results[-1][2]["visible"])
+                    self.assertIn("Indexation impossible", results[-1][4])
+                    self.assertIn(
+                        "extension prise en charge"
+                        if indexing_error is None
+                        else "Stockage indisponible",
+                        results[-1][4],
+                    )
+                    self.assertFalse(results[-1][5]["visible"])
+
+    async def test_search_directory_updates_elapsed_time(self):
+        selected_directory = "C:\\documents"
+        finish_indexing = asyncio.Event()
+        original_wait = asyncio.wait
+
+        async def hold_indexing(*args):
+            await finish_indexing.wait()
+            return selected_directory, selected_directory
+
+        async def poll_without_delay(tasks, timeout=None):
+            if finish_indexing.is_set():
+                return await original_wait(tasks, timeout=timeout)
+            return set(), set(tasks)
+
+        with (
+            patch.object(
+                ui_gradio.asyncio,
+                "to_thread",
+                new_callable=AsyncMock,
+                return_value=(selected_directory, True),
+            ),
+            patch.object(
+                ui_gradio,
+                "select_search_directory",
+                new_callable=AsyncMock,
+                side_effect=hold_indexing,
+            ),
+            patch.object(
+                ui_gradio.asyncio,
+                "wait",
+                side_effect=poll_without_delay,
+            ),
+        ):
+            callback = ui_gradio.choose_search_directory()
+            await anext(callback)
+            progress_update = await anext(callback)
+            self.assertTrue(progress_update[3].startswith("Indexation en cours : "))
+
+            finish_indexing.set()
+            final_update = await anext(callback)
+
+        self.assertIn("Temps d'indexation :", final_update[3])
+
+    async def test_cancelling_search_directory_stops_indexing_callback(self):
+        selected_directory = "C:\\documents"
+        indexing_started = asyncio.Event()
+        indexing_cancelled = asyncio.Event()
+
+        async def wait_for_cancellation(*args):
+            indexing_started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                indexing_cancelled.set()
+
+        with (
+            patch.object(
+                ui_gradio.asyncio,
+                "to_thread",
+                new_callable=AsyncMock,
+                return_value=(selected_directory, True),
+            ),
+            patch.object(
+                ui_gradio,
+                "select_search_directory",
+                new_callable=AsyncMock,
+                side_effect=wait_for_cancellation,
+            ),
+        ):
+            callback = ui_gradio.choose_search_directory()
+            modal_update = await anext(callback)
+            self.assertTrue(modal_update[2]["visible"])
+
+            pending_result = asyncio.create_task(anext(callback))
+            await indexing_started.wait()
+            pending_result.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await pending_result
+
+        self.assertTrue(indexing_cancelled.is_set())
+
+    def test_cancel_indexing_hides_modal_and_reports_cancellation(self):
+        status, modal_update = ui_gradio.cancel_indexing()
+
+        self.assertEqual(status, "Indexation annulée.")
+        self.assertFalse(modal_update["visible"])
 
     async def test_selected_directory_is_persisted_and_restored(self):
         with tempfile.TemporaryDirectory() as temp_dir:
