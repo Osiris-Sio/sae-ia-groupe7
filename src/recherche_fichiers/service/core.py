@@ -291,92 +291,61 @@ async def search_mixed(
             filtered.append(result)
         return filtered
 
+    async def _run_vectorial(limit: int) -> dict:
+        query_embedding = await get_embedding(query)
+        vector_store = _get_vector_store()
+        if directory is not None:
+            total = vector_store.count()
+            if total == 0:
+                return {}
+            limit = max(total, limit)
+        search_options = {"where": format_filter} if format_filter else {}
+        return await asyncio.to_thread(
+            lambda: vector_store.search(
+                embedding=query_embedding, k=limit, **search_options
+            )
+        )
+
+    async def _run_lexical(limit: int) -> dict:
+        lexical_store = _get_lexical_store()
+        if directory is not None:
+            total = lexical_store.count()
+            if total == 0:
+                return {}
+            limit = max(total, limit)
+        search_options = (
+            {"formats": normalized_extensions} if normalized_extensions else {}
+        )
+        return await asyncio.to_thread(
+            lambda: lexical_store.search(query=query, k=limit, **search_options)
+        )
+
     # Mode 1 : Recherche vectorielle pure
     if mode == "vectorial":
         try:
-            query_embedding = await get_embedding(query)
+            raw_results = await _run_vectorial(resolved_k)
         except OllamaError:
             raise
         except Exception as e:
             logger.error("Échec de l'embedding : %s", e)
             return []
-        vector_store = _get_vector_store()
-        vector_count = vector_store.count() if directory is not None else resolved_k
-        if vector_count == 0:
-            return []
-        search_options = {"where": format_filter} if format_filter else {}
-        raw_results = await asyncio.to_thread(
-            lambda: vector_store.search(
-                embedding=query_embedding,
-                k=max(vector_count, resolved_k) if directory is not None else resolved_k,
-                **search_options,
-            )
-        )
         return apply_filters(utils.format_search_results(raw_results))[:resolved_k]
 
     # Mode 2 : Recherche lexicale pure
     if mode == "lexical":
-        lexical_store = _get_lexical_store()
-        lexical_count = lexical_store.count() if directory is not None else resolved_k
-        if lexical_count == 0:
-            return []
-        search_options = (
-            {"formats": normalized_extensions} if normalized_extensions else {}
-        )
-        raw_results = await asyncio.to_thread(
-            lambda: lexical_store.search(
-                query=query,
-                k=max(lexical_count, resolved_k)
-                if directory is not None
-                else resolved_k,
-                **search_options,
-            )
-        )
+        raw_results = await _run_lexical(resolved_k)
         return apply_filters(utils.format_search_results(raw_results))[:resolved_k]
 
     # Mode 3 : Recherche hybride (RRF - Reciprocal Rank Fusion)
     try:
-        query_embedding = await get_embedding(query)
-        vector_store = _get_vector_store()
-        vector_count = vector_store.count() if directory is not None else resolved_k * 2
-        if vector_count == 0:
-            vec_raw = {}
-        else:
-            search_options = {"where": format_filter} if format_filter else {}
-            vec_raw = await asyncio.to_thread(
-                lambda: vector_store.search(
-                    embedding=query_embedding,
-                    k=max(vector_count, resolved_k * 2)
-                    if directory is not None
-                    else resolved_k * 2,
-                    **search_options,
-                )
-            )
+        vec_raw = await _run_vectorial(resolved_k * 2)
     except OllamaError:
         raise
     except Exception as e:
         logger.error("Échec de la partie vectorielle en mode hybride : %s", e)
         vec_raw = {}
 
-    lexical_store = _get_lexical_store()
-    lexical_count = (
-        lexical_store.count() if directory is not None else resolved_k * 2
-    )
-    lexical_search_options = (
-        {"formats": normalized_extensions} if normalized_extensions else {}
-    )
-    if lexical_count == 0:
-        lex_raw = {}
-    else:
-        lex_raw = await asyncio.to_thread(
-            lambda: lexical_store.search(
-                query=query,
-                k=max(lexical_count, resolved_k * 2)
-                if directory is not None
-                else resolved_k * 2,
-                **lexical_search_options,
-            )
-        )
+    lex_raw = await _run_lexical(resolved_k * 2)
 
     vec_results = apply_filters(utils.format_search_results(vec_raw))
     lex_results = apply_filters(utils.format_search_results(lex_raw))

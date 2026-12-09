@@ -252,8 +252,8 @@ async def generate_chunk_description(query: str, result: dict) -> str:
             ],
         )
         return desc
-    except Exception:
-        return "Erreur lors de la génération de la description."
+    except Exception as exc:
+        return f"Erreur lors de la génération de la description : {exc}"
 
 
 def _ollama_warning_message(error: OllamaError | str) -> str:
@@ -297,7 +297,24 @@ def _ollama_warning_message(error: OllamaError | str) -> str:
 
 def _is_synthesis_error(value: str) -> bool:
     """Repère les erreurs renvoyées sous forme de texte par le service de synthèse."""
-    return value.startswith("Erreur lors de la génération de la synthèse")
+    return value.startswith(
+        (
+            "Erreur lors de la génération de la synthèse",
+            "Erreur lors de la génération de la description",
+        )
+    )
+
+
+def _storage_warning_message(error: Exception) -> str:
+    """Transforme une erreur de stockage/exécution en message clair pour l'utilisateur."""
+    text = str(error).casefold()
+    if "dimension" in text or "embedding" in text:
+        return (
+            "Incompatibilité de dimension vectorielle avec la base ChromaDB "
+            "(modèle d'embedding modifié ?). Supprimez data/chroma et data/lexical.db "
+            "puis relancez l'indexation."
+        )
+    return f"Erreur lors de la recherche documentaire : {error}"
 
 
 def format_results_html(
@@ -448,23 +465,25 @@ async def rechercher(
     )
 
     # Exécution asynchrone des recherches mixtes
-    try:
-        async def run_search(mode: str) -> list[dict]:
-            if selected_extensions or start_directory:
-                return await search_mixed(
-                    query=query,
-                    mode=mode,
-                    k=top_k,
-                    extensions=selected_extensions,
-                    start_directory=start_directory,
-                )
-            return await search_mixed(query=query, mode=mode, k=top_k)
+    search_kwargs: dict = {}
+    if selected_extensions:
+        search_kwargs["extensions"] = selected_extensions
+    if start_directory:
+        search_kwargs["start_directory"] = start_directory
 
+    try:
         mode_results = await asyncio.gather(
-            *(run_search(mode) for _, mode in modes)
+            *(
+                search_mixed(query=query, mode=mode, k=top_k, **search_kwargs)
+                for _, mode in modes
+            )
         )
     except OllamaError as exc:
         message = _ollama_warning_message(exc)
+        gr.Warning(message)
+        return f"<p>{escape(message)}</p>"
+    except Exception as exc:
+        message = _storage_warning_message(exc)
         gr.Warning(message)
         return f"<p>{escape(message)}</p>"
     results_by_label = dict(zip((label for label, _ in modes), mode_results))
@@ -659,19 +678,8 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
 
             results_output = gr.HTML(elem_classes=["results-output"])
 
-            search_button.click(
-                fn=rechercher_ui,
-                inputs=[
-                    query_input,
-                    mode_input,
-                    llm_desc_checkbox,
-                    extension_filter,
-                    directory_state,
-                ],
-                outputs=[results_output, search_button],
-                show_progress="hidden",
-            )
-            query_input.submit(
+            gr.on(
+                triggers=[search_button.click, query_input.submit],
                 fn=rechercher_ui,
                 inputs=[
                     query_input,
