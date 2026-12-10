@@ -242,8 +242,16 @@ def chunk_text(
     Returns:
         Liste ordonnée des chunks (chaînes non vides).
     """
-    resolved_chunk_size = CHUNK_SIZE if chunk_size is None else chunk_size
-    resolved_overlap = CHUNK_OVERLAP if overlap is None else overlap
+    resolved_chunk_size = (
+        (settings.chunk_size if settings is not None else CHUNK_SIZE)
+        if chunk_size is None
+        else chunk_size
+    )
+    resolved_overlap = (
+        (settings.chunk_overlap if settings is not None else CHUNK_OVERLAP)
+        if overlap is None
+        else overlap
+    )
 
     text = text.strip()
     if not text:

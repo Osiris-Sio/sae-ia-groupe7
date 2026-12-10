@@ -97,7 +97,10 @@ class LLMClient(OllamaClient):
         if host is None and settings is not None:
             host = settings.ollama_llm_url or settings.ollama_url
         super().__init__(host=host, timeout=timeout)
-        self.default_model = default_model or DEFAULT_LLM_MODEL
+        resolved_default = (
+            settings.llm_model if settings is not None else DEFAULT_LLM_MODEL
+        )
+        self.default_model = default_model or resolved_default
         self.last_stats: dict[str, Any] = {
             "eval_count": None,
             "eval_duration": None,
@@ -357,7 +360,9 @@ async def generate(
 
     Idéal pour des scripts, des tests ou une utilisation directe dans core.py.
     """
-    resolved_model = model or DEFAULT_LLM_MODEL
+    resolved_model = model or (
+        settings.llm_model if settings is not None else DEFAULT_LLM_MODEL
+    )
     client = LLMClient(host=host, default_model=resolved_model)
     try:
         return await client.generate(
@@ -379,7 +384,9 @@ async def summarize_documents(
     model: str | None = None,
 ) -> str:
     """Génère une synthèse concise de manière autonome."""
-    resolved_model = model or DEFAULT_LLM_MODEL
+    resolved_model = model or (
+        settings.llm_model if settings is not None else DEFAULT_LLM_MODEL
+    )
     client = LLMClient(host=host, default_model=resolved_model)
     try:
         return await client.summarize_documents(contents=contents, query=query)

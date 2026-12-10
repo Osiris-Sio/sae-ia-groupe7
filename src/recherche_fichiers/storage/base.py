@@ -225,6 +225,12 @@ class LexicalStore:
         """Ferme la connexion SQLite."""
         self.connection.close()
 
+    def clear(self) -> None:
+        """Vide complètement l'index lexical SQLite."""
+        with self.connection:
+            self.connection.execute("DELETE FROM chunks_fts")
+            self.connection.execute("DELETE FROM documents")
+
     def count(self) -> int:
         """Retourne le nombre de documents indexés."""
         return int(
@@ -270,9 +276,20 @@ class VectorStore:
 
         # Initialise la base ChromaDB.
         self.client = chromadb.PersistentClient(path=resolved_path)
+        self.collection_name = resolved_collection
 
         # Récupère ou crée la collection.
         self.collection = self.client.get_or_create_collection(name=resolved_collection)
+
+    def clear(self) -> None:
+        """Supprime et recrée la collection ChromaDB (utile si la dimension change)."""
+        try:
+            self.client.delete_collection(name=self.collection_name)
+        except Exception:
+            pass
+        self.collection = self.client.get_or_create_collection(
+            name=self.collection_name
+        )
 
     def replace_document(
         self,

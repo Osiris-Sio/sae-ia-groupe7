@@ -68,10 +68,16 @@ class EmbeddingClient(OllamaClient):
         if host is None and settings is not None:
             host = settings.ollama_embedding_url or settings.ollama_url
         super().__init__(host=host, timeout=timeout)
-        self.default_model = default_model or DEFAULT_EMBEDDING_MODEL
-        self.expected_dim = (
-            DEFAULT_EMBEDDING_DIM if expected_dim is None else expected_dim
+        resolved_model = (
+            settings.embedding_model
+            if settings is not None
+            else DEFAULT_EMBEDDING_MODEL
         )
+        resolved_dim = (
+            settings.embedding_dim if settings is not None else DEFAULT_EMBEDDING_DIM
+        )
+        self.default_model = default_model or resolved_model
+        self.expected_dim = resolved_dim if expected_dim is None else expected_dim
 
     def validate_embedding(
         self,
@@ -246,7 +252,9 @@ async def get_embedding(
 
     Idéal pour des scripts ou des tests unitaires simples.
     """
-    resolved_model = model or DEFAULT_EMBEDDING_MODEL
+    resolved_model = model or (
+        settings.embedding_model if settings is not None else DEFAULT_EMBEDDING_MODEL
+    )
     client = EmbeddingClient(host=host, default_model=resolved_model)
     try:
         return await client.get_embedding(
@@ -263,7 +271,9 @@ async def get_embeddings(
     truncate_dim: int | None = None,
 ) -> list[list[float]]:
     """Génère les embeddings d'une liste de textes de manière autonome."""
-    resolved_model = model or DEFAULT_EMBEDDING_MODEL
+    resolved_model = model or (
+        settings.embedding_model if settings is not None else DEFAULT_EMBEDDING_MODEL
+    )
     client = EmbeddingClient(host=host, default_model=resolved_model)
     try:
         return await client.get_embeddings(

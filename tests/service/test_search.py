@@ -459,6 +459,61 @@ class SearchIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(self.vector_store.collection.count(), 3)
 
+    async def test_rebuild_index_clears_and_reindexes(self):
+        """Vérifie que rebuild_index() vide les deux bases avant de réindexer."""
+        self.vector_store.replace_document(
+            document_id="old",
+            ids=["old_0"],
+            documents=["Ancien contenu obsolète"],
+            embeddings=[[0.5] * 768],
+            metadatas=[{"source_path": "old.txt", "chunk_index": 0}],
+        )
+        self.lexical_store.replace_document(
+            document_id="old",
+            ids=["old_0"],
+            documents=["Ancien contenu obsolète"],
+            metadatas=[{"source_path": "old.txt", "chunk_index": 0}],
+        )
+
+        fresh_file = Path(self.temp_dir.name) / "nouveau.txt"
+        fresh_file.write_text("Nouveau cours sur les graphes.", encoding="utf-8")
+
+        with patch(
+            "recherche_fichiers.service.core.get_embedding",
+            new_callable=AsyncMock,
+            return_value=[0.1] * 768,
+        ):
+            count = await core.rebuild_index(self.temp_dir.name)
+
+        self.assertEqual(count, 1)
+        self.assertEqual(self.vector_store.count(), 1)
+        self.assertEqual(self.lexical_store.count(), 1)
+        self.assertIn("nouveau.txt", self.lexical_store.source_paths()[0])
+
+    def test_save_env_settings_writes_and_validates_without_corrupting(self):
+        """Vérifie que save_env_settings valide, écrit un .env temporaire et rejette les valeurs invalides."""
+        from recherche_fichiers.config import Settings, save_env_settings, settings
+
+        snapshot = {f: getattr(settings, f) for f in Settings.model_fields}
+        env_file = Path(self.temp_dir.name) / ".env"
+        env_file.write_text("# Commentaire conservé\nLLM_MODEL=gemma2:2b\n", encoding="utf-8")
+        try:
+            updated = save_env_settings(
+                {"llm_model": "gemma4:26b", "top_k": 7}, env_path=env_file
+            )
+            self.assertEqual(updated.llm_model, "gemma4:26b")
+            self.assertEqual(updated.top_k, 7)
+            content = env_file.read_text(encoding="utf-8")
+            self.assertIn("# Commentaire conservé", content)
+            self.assertIn("LLM_MODEL=gemma4:26b", content)
+            self.assertIn("TOP_K=7", content)
+
+            with self.assertRaises(Exception):
+                save_env_settings({"ollama_url": "sans_protocole"}, env_path=env_file)
+        finally:
+            for k, v in snapshot.items():
+                setattr(settings, k, v)
+
 
 if __name__ == "__main__":
     unittest.main()

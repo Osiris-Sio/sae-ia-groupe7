@@ -154,6 +154,17 @@ async def index_directory_exclusive(path: str | Path) -> int:
     return indexed_chunks
 
 
+async def rebuild_index(path: str | Path) -> int:
+    """Vide complètement les bases vectorielle et lexicale puis réindexe un dossier."""
+    directory = Path(path).expanduser().resolve()
+    if not directory.is_dir():
+        raise NotADirectoryError(f"Le chemin '{path}' n'est pas un répertoire valide.")
+
+    _get_vector_store().clear()
+    _get_lexical_store().clear()
+    return await index_directory(directory)
+
+
 async def _index_file(file_path: Path) -> int:
     """Indexe un unique fichier : lecture, chunking, embedding, stockage vectoriel et lexical."""
 
@@ -241,7 +252,11 @@ async def search_mixed(
     Returns:
         Liste de résultats (dicts avec 'content', 'source_path', 'chunk_index', 'score'), triés par pertinence.
     """
-    resolved_k = DEFAULT_TOP_K if k is None else k
+    resolved_k = (
+        (settings.top_k if settings is not None else DEFAULT_TOP_K)
+        if k is None
+        else k
+    )
 
     if not query or not query.strip():
         return []

@@ -171,3 +171,80 @@ except ValidationError as exc:
         "Configuration invalide (vérifiez votre fichier .env ou vos variables d'environnement) :\n"
         f"{exc}"
     ) from exc
+
+
+def get_env_file_path() -> Path:
+    """Retourne le chemin du fichier `.env` actif du projet."""
+    root = settings.project_root or _DEFAULT_PROJECT_ROOT
+    return Path(root) / ".env"
+
+
+def _format_env_value(value: Any) -> str:
+    """Formate une valeur Python pour l'écriture dans un fichier `.env`."""
+    if value is None:
+        return ""
+    if isinstance(value, (set, frozenset, list, tuple)):
+        return json.dumps(sorted(str(item) for item in value))
+    return str(value)
+
+
+def save_env_settings(
+    updates: dict[str, Any], env_path: Path | None = None
+) -> Settings:
+    """Valide, enregistre les paramètres dans `.env` et met à jour `settings` en mémoire."""
+    target_path = Path(env_path) if env_path is not None else get_env_file_path()
+
+    # Prépare un dictionnaire complet en fusionnant l'existant avec les modifications
+    merged: dict[str, Any] = {
+        field_name: getattr(settings, field_name)
+        for field_name in Settings.model_fields
+    }
+    for key, val in updates.items():
+        field_key = key.lower()
+        if field_key in merged:
+            merged[field_key] = val
+
+    # Valide via Pydantic avant toute écriture disque (lève ValidationError/ValueError si invalide)
+    validated = Settings.model_validate(merged)
+
+    # Construit les paires CLÉ=VALEUR à écrire dans le fichier .env
+    env_updates = {
+        key.upper(): _format_env_value(getattr(validated, key.lower()))
+        for key in updates
+        if key.lower() in Settings.model_fields
+    }
+
+    if target_path.exists():
+        lines = target_path.read_text(encoding="utf-8").splitlines()
+    else:
+        example_path = target_path.parent / ".env.example"
+        lines = (
+            example_path.read_text(encoding="utf-8").splitlines()
+            if example_path.exists()
+            else []
+        )
+
+    written_keys: set[str] = set()
+    new_lines: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and "=" in line:
+            key_part = line.split("=", 1)[0].strip().upper()
+            if key_part in env_updates:
+                new_lines.append(f"{key_part}={env_updates[key_part]}")
+                written_keys.add(key_part)
+                continue
+        new_lines.append(line)
+
+    for key, val in env_updates.items():
+        if key not in written_keys:
+            new_lines.append(f"{key}={val}")
+
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    target_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+
+    # Met à jour l'instance globale `settings` en place pour effet immédiat
+    for field_name in Settings.model_fields:
+        setattr(settings, field_name, getattr(validated, field_name))
+
+    return settings
