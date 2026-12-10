@@ -683,37 +683,37 @@ class GradioSearchTests(unittest.IsolatedAsyncioTestCase):
             )
 
 
-def test_create_interface_configures_responsive_layout(self):
-    """Vérifie que l'interface et RESPONSIVE_CSS définissent la mise en page adaptative attendue."""
-    interface = ui_gradio.create_interface()
-    css = responsive_css.RESPONSIVE_CSS
-    component_classes = {
-        class_name
-        for component in interface.config["components"]
-        for class_name in (component.get("props", {}).get("elem_classes") or [])
-    }
+    def test_create_interface_configures_responsive_layout(self):
+        """Vérifie que l'interface et RESPONSIVE_CSS définissent la mise en page adaptative attendue."""
+        interface = ui_gradio.create_interface()
+        css = responsive_css.RESPONSIVE_CSS
+        component_classes = {
+            class_name
+            for component in interface.config["components"]
+            for class_name in (component.get("props", {}).get("elem_classes") or [])
+        }
 
-    # Classes posées sur les conteneurs Gradio dans create_interface()
-    for expected_class in (
-        "search-layout",
-        "search-query",
-        "search-options",
-        "results-output",
-    ):
-        self.assertIn(expected_class, component_classes)
+        # Classes posées sur les conteneurs Gradio dans create_interface()
+        for expected_class in (
+            "search-layout",
+            "search-query",
+            "search-options",
+            "results-output",
+        ):
+            self.assertIn(expected_class, component_classes)
 
-    # Règles et points de rupture définis dans RESPONSIVE_CSS
-    for expected_rule in (
-        ".search-layout",
-        ".search-layout > .search-query",
-        ".search-layout > .search-options",
-        ".results-output",
-        ".results-output .results-table",
-        "@media (max-width: 768px)",
-        "@media (max-width: 640px)",
-        ".results-output .results-scroll",
-    ):
-        self.assertIn(expected_rule, css)
+        # Règles et points de rupture définis dans RESPONSIVE_CSS
+        for expected_rule in (
+            ".search-layout",
+            ".search-layout > .search-query",
+            ".search-layout > .search-options",
+            ".results-output",
+            ".results-output .results-table",
+            "@media (max-width: 768px)",
+            "@media (max-width: 640px)",
+            ".results-output .results-scroll",
+        ):
+            self.assertIn(expected_rule, css)
 
     @patch("recherche_fichiers.ui_gradio.synthesize", new_callable=AsyncMock)
     async def test_rechercher_displays_tokens_per_second_when_available(
@@ -758,6 +758,81 @@ def test_create_interface_configures_responsive_layout(self):
         mock_warning.assert_called_once()
         self.assertIn("Incompatibilité de dimension vectorielle", result)
         self.assertIn("data/chroma", result)
+
+    @patch("recherche_fichiers.ui_gradio.gr.Info")
+    @patch("recherche_fichiers.ui_gradio.gr.Warning")
+    def test_save_settings_ui_updates_and_rejects_invalid(self, mock_warning, mock_info):
+        """Vérifie save_settings_ui() en cas de succès et de paramètres invalides."""
+        with patch.object(
+            ui_gradio, "save_env_settings", return_value=ui_gradio.settings
+        ) as mock_save:
+            note, banner, ext_update = ui_gradio.save_settings_ui(
+                "http://localhost:11434",
+                "",
+                "",
+                ui_gradio.settings.embedding_model,
+                ui_gradio.settings.embedding_dim,
+                ui_gradio.settings.llm_model,
+                5,
+                500,
+                50,
+                300.0,
+                ".txt, .md",
+            )
+        mock_save.assert_called_once()
+        mock_info.assert_called_once()
+        self.assertIn("Paramètres enregistrés", note)
+        self.assertIn(ui_gradio.settings.llm_model, banner)
+        self.assertIn("choices", ext_update)
+
+        with patch.object(
+            ui_gradio,
+            "save_env_settings",
+            side_effect=ValueError("URL invalide"),
+        ):
+            err_note, _, _ = ui_gradio.save_settings_ui(
+                "bad-url", "", "", "embeddinggemma", 768, "gemma2:2b", 5, 500, 50, 300.0, ".txt"
+            )
+        mock_warning.assert_called_once()
+        self.assertIn("Erreur", err_note)
+
+    @patch("recherche_fichiers.ui_gradio.gr.Info")
+    async def test_rebuild_database_ui_success(self, mock_info):
+        """Vérifie que rebuild_database_ui() appelle rebuild_index et met à jour l'état."""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with (
+                patch.object(
+                    ui_gradio, "rebuild_index", new_callable=AsyncMock, return_value=4
+                ) as mock_rebuild,
+                patch.object(
+                    ui_gradio, "_save_selected_directory", return_value=temp_dir
+                ),
+            ):
+                updates = [u async for u in ui_gradio.rebuild_database_ui(temp_dir)]
+
+        mock_rebuild.assert_awaited_once()
+        mock_info.assert_called_once()
+        self.assertIn("Base reconstruite : 4 fragment(s)", updates[-1][0])
+        self.assertTrue(updates[-1][3]["interactive"])
+
+    @patch("recherche_fichiers.ui_gradio.gr.Info")
+    def test_reset_settings_ui_restores_defaults(self, mock_info):
+        """Vérifie que reset_settings_ui() restaure les valeurs par défaut."""
+        with patch.object(
+            ui_gradio, "save_env_settings", return_value=ui_gradio.settings
+        ) as mock_save:
+            res = ui_gradio.reset_settings_ui()
+
+        mock_save.assert_called_once()
+        mock_info.assert_called_once()
+        self.assertEqual(res[0], "http://localhost:11434")
+        self.assertEqual(res[1], "")
+        self.assertEqual(res[2], "")
+        self.assertEqual(res[3], "embeddinggemma")
+        self.assertEqual(res[4], 768)
+        self.assertEqual(res[5], "gemma2:2b")
+        self.assertEqual(res[6], 5)
+        self.assertIn("Paramètres enregistrés", res[11])
 
 
 if __name__ == "__main__":

@@ -51,18 +51,22 @@ except Exception:
     _md = None
 
 try:
+    from recherche_fichiers.service import core as core_service
     from recherche_fichiers.service.core import (
         SUPPORTED_FORMATS,
         get_indexed_directory,
         index_directory_exclusive,
+        rebuild_index,
         search_mixed,
         synthesize,
     )
 except ImportError:
+    from service import core as core_service
     from service.core import (
         SUPPORTED_FORMATS,
         get_indexed_directory,
         index_directory_exclusive,
+        rebuild_index,
         search_mixed,
         synthesize,
     )
@@ -96,12 +100,20 @@ except ImportError:
 
 
 try:
-    from recherche_fichiers.config import settings
+    from recherche_fichiers.config import (
+        DEFAULT_SUPPORTED_FORMATS,
+        save_env_settings,
+        settings,
+    )
 except ImportError:
     try:
-        from config import settings
+        from config import DEFAULT_SUPPORTED_FORMATS, save_env_settings, settings
     except ImportError:
+        DEFAULT_SUPPORTED_FORMATS = frozenset(
+            {".txt", ".md", ".pdf", ".docx", ".csv", ".nb", ".xml", ".xlsx"}
+        )
         settings = None  # type: ignore[assignment]
+        save_env_settings = None  # type: ignore[assignment]
 
 
 def _data_directory() -> Path:
@@ -597,6 +609,137 @@ async def rechercher_ui(
     yield result, gr.update(interactive=True)
 
 
+def _active_models_markdown(llm_model: str, embedding_model: str) -> str:
+    """Formate le bandeau affichant les modèles actifs."""
+    return (
+        f"Recherche hybride, vectorielle et lexicale dans le contenu des documents.<br>"
+        f"*(Modèles actifs : LLM <code>{llm_model}</code> | Embedding <code>{embedding_model}</code>)*"
+    )
+
+
+def save_settings_ui(
+    ollama_url: str,
+    ollama_embedding_url: str,
+    ollama_llm_url: str,
+    embedding_model: str,
+    embedding_dim: float | int,
+    llm_model: str,
+    top_k: float | int,
+    chunk_size: float | int,
+    chunk_overlap: float | int,
+    ollama_timeout: float,
+    supported_formats_str: str,
+):
+    """Valide et enregistre les paramètres dans `.env`, puis actualise la configuration active."""
+    global SUPPORTED_FORMATS
+    if save_env_settings is None or settings is None:
+        message = "Module de configuration indisponible."
+        gr.Warning(message)
+        return message, gr.update(), gr.update()
+
+    old_embedding = (settings.embedding_model, settings.embedding_dim)
+    updates = {
+        "ollama_url": ollama_url,
+        "ollama_embedding_url": ollama_embedding_url,
+        "ollama_llm_url": ollama_llm_url,
+        "embedding_model": embedding_model,
+        "embedding_dim": int(embedding_dim),
+        "llm_model": llm_model,
+        "top_k": int(top_k),
+        "chunk_size": int(chunk_size),
+        "chunk_overlap": int(chunk_overlap),
+        "ollama_timeout": float(ollama_timeout),
+        "supported_formats": supported_formats_str,
+    }
+
+    try:
+        updated = save_env_settings(updates)
+    except Exception as exc:
+        message = f"Paramètres invalides : {exc}"
+        gr.Warning(message)
+        return f"**Erreur :** {escape(message)}", gr.update(), gr.update()
+
+    SUPPORTED_FORMATS = set(updated.supported_formats)
+    core_service.SUPPORTED_FORMATS = set(updated.supported_formats)
+    sorted_formats = sorted(SUPPORTED_FORMATS)
+
+    note = "Paramètres enregistrés dans `.env` et appliqués immédiatement."
+    if (updated.embedding_model, updated.embedding_dim) != old_embedding:
+        note += " **Modèle d'embedding modifié : reconstruisez la base de données.**"
+    gr.Info("Paramètres enregistrés dans .env.")
+
+    return (
+        note,
+        _active_models_markdown(updated.llm_model, updated.embedding_model),
+        gr.update(choices=sorted_formats, value=sorted_formats),
+    )
+
+
+def reset_settings_ui():
+    """Réinitialise les paramètres du formulaire et du fichier `.env` aux valeurs par défaut."""
+    default_formats = ", ".join(sorted(DEFAULT_SUPPORTED_FORMATS))
+    defaults = (
+        "http://localhost:11434",
+        "",
+        "",
+        "embeddinggemma",
+        768,
+        "gemma2:2b",
+        5,
+        500,
+        50,
+        300.0,
+        default_formats,
+    )
+    note, banner, ext_update = save_settings_ui(*defaults)
+    return (*defaults, note, banner, ext_update)
+
+
+async def rebuild_database_ui(current_directory: str | None):
+    """Vide et reconstruit entièrement la base de données depuis le dossier actif (ou démo)."""
+    target_dir = current_directory
+    if not target_dir:
+        indexed_dir = get_indexed_directory()
+        if indexed_dir is not None:
+            target_dir = str(indexed_dir)
+        elif settings is not None and settings.demo_dir is not None:
+            target_dir = str(settings.demo_dir)
+        else:
+            target_dir = "data/demo"
+
+    directory = Path(target_dir).expanduser()
+    if not directory.is_dir():
+        message = f"Dossier introuvable : {target_dir}"
+        gr.Warning(message)
+        yield f"**Erreur :** {escape(message)}", gr.update(), gr.update(), gr.update(
+            interactive=True
+        )
+        return
+
+    yield (
+        f"Reconstruction de la base en cours depuis `{directory}`...",
+        gr.update(),
+        gr.update(),
+        gr.update(interactive=False),
+    )
+    start_time = time.perf_counter()
+    try:
+        indexed_chunks = await rebuild_index(directory)
+        if indexed_chunks == 0:
+            raise IndexingError(_NO_INDEXED_FILES_MESSAGE)
+        saved_dir = _save_selected_directory(directory)
+        elapsed = time.perf_counter() - start_time
+        status = f"Base reconstruite : {indexed_chunks} fragment(s) indexé(s) en {elapsed:.2f} s."
+        gr.Info(status)
+        yield status, saved_dir, saved_dir, gr.update(interactive=True)
+    except Exception as exc:
+        message = f"Échec de la reconstruction : {exc}"
+        gr.Warning(message)
+        yield f"**Erreur :** {escape(message)}", gr.update(), gr.update(), gr.update(
+            interactive=True
+        )
+
+
 def create_interface(startup_warning: str | None = None) -> gr.Blocks:
     """Construit et configure l'interface Gradio."""
     llm_model = _default_llm_model()
@@ -627,14 +770,11 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
                 "Sélectionnez un dossier pour créer l'index. Seuls les formats "
                 "pris en charge par le projet seront indexés."
             )
-            setup_directory_button = gr.Button(
-                "Ouvrir un dossier", variant="primary"
-            )
+            setup_directory_button = gr.Button("Ouvrir un dossier", variant="primary")
 
         with gr.Column(visible=has_database) as search_panel:
-            gr.Markdown(
-                f"Recherche hybride, vectorielle et lexicale dans le contenu des documents.<br>"
-                f"*(Modèles actifs : LLM <code>{llm_model}</code> | Embedding <code>{embedding_model}</code>)*"
+            models_banner = gr.Markdown(
+                _active_models_markdown(llm_model, embedding_model)
             )
             gr.Markdown("### Filtres de recherche")
             with gr.Row():
@@ -654,6 +794,112 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
                     )
 
             directory_state = gr.State(selected_directory)
+
+            with gr.Accordion("Paramètres (.env) & Base de données", open=False):
+                gr.Markdown("### Reconstruction de la base de données")
+                with gr.Row():
+                    rebuild_db_button = gr.Button(
+                        "Reconstruire la base de données", variant="secondary"
+                    )
+                rebuild_status = gr.Markdown()
+
+                gr.Markdown("### Paramètres du fichier `.env`")
+                with gr.Row():
+                    cfg_ollama_url = gr.Textbox(
+                        value=(
+                            settings.ollama_url
+                            if settings
+                            else "http://localhost:11434"
+                        ),
+                        label="OLLAMA_URL",
+                    )
+                    cfg_ollama_embedding_url = gr.Textbox(
+                        value=(settings.ollama_embedding_url or "") if settings else "",
+                        label="OLLAMA_EMBEDDING_URL (optionnel)",
+                    )
+                    cfg_ollama_llm_url = gr.Textbox(
+                        value=(settings.ollama_llm_url or "") if settings else "",
+                        label="OLLAMA_LLM_URL (optionnel)",
+                    )
+                with gr.Row():
+                    cfg_llm_model = gr.Textbox(value=llm_model, label="LLM_MODEL")
+                    cfg_embedding_model = gr.Textbox(
+                        value=embedding_model, label="EMBEDDING_MODEL"
+                    )
+                    cfg_embedding_dim = gr.Number(
+                        value=settings.embedding_dim if settings else 768,
+                        label="EMBEDDING_DIM",
+                        precision=0,
+                    )
+                with gr.Row():
+                    cfg_top_k = gr.Number(
+                        value=_default_top_k(), label="TOP_K", precision=0
+                    )
+                    cfg_chunk_size = gr.Number(
+                        value=settings.chunk_size if settings else 500,
+                        label="CHUNK_SIZE",
+                        precision=0,
+                    )
+                    cfg_chunk_overlap = gr.Number(
+                        value=settings.chunk_overlap if settings else 50,
+                        label="CHUNK_OVERLAP",
+                        precision=0,
+                    )
+                    cfg_timeout = gr.Number(
+                        value=settings.ollama_timeout if settings else 300.0,
+                        label="OLLAMA_TIMEOUT (s)",
+                    )
+                cfg_supported_formats = gr.Textbox(
+                    value=", ".join(sorted(SUPPORTED_FORMATS)),
+                    label="SUPPORTED_FORMATS (séparés par virgules ou JSON)",
+                )
+                with gr.Row():
+                    save_settings_button = gr.Button(
+                        "Enregistrer dans .env", variant="primary"
+                    )
+                    reset_settings_button = gr.Button(
+                        "Réinitialiser par défaut", variant="secondary"
+                    )
+                settings_status = gr.Markdown()
+
+                settings_fields = [
+                    cfg_ollama_url,
+                    cfg_ollama_embedding_url,
+                    cfg_ollama_llm_url,
+                    cfg_embedding_model,
+                    cfg_embedding_dim,
+                    cfg_llm_model,
+                    cfg_top_k,
+                    cfg_chunk_size,
+                    cfg_chunk_overlap,
+                    cfg_timeout,
+                    cfg_supported_formats,
+                ]
+                save_settings_button.click(
+                    fn=save_settings_ui,
+                    inputs=settings_fields,
+                    outputs=[settings_status, models_banner, extension_filter],
+                )
+                reset_settings_button.click(
+                    fn=reset_settings_ui,
+                    outputs=[
+                        *settings_fields,
+                        settings_status,
+                        models_banner,
+                        extension_filter,
+                    ],
+                )
+                rebuild_db_button.click(
+                    fn=rebuild_database_ui,
+                    inputs=[directory_state],
+                    outputs=[
+                        rebuild_status,
+                        directory_state,
+                        selected_directory_label,
+                        rebuild_db_button,
+                    ],
+                    show_progress="hidden",
+                )
 
             with gr.Row(elem_classes=["search-layout"]):
                 with gr.Column(scale=2, elem_classes=["search-query"]):
@@ -707,9 +953,7 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
                     "Indexation en cours : 0 s",
                     elem_classes=["indexing-elapsed"],
                 )
-                cancel_indexing_button = gr.Button(
-                    "Annuler", variant="stop"
-                )
+                cancel_indexing_button = gr.Button("Annuler", variant="stop")
 
         search_directory_event = open_directory_button.click(
             fn=choose_search_directory,
@@ -770,9 +1014,7 @@ async def index_selected_folder(folder_path: str | None):
     )
 
 
-async def select_search_directory(
-    folder_path: str, should_index: bool
-):
+async def select_search_directory(folder_path: str, should_index: bool):
     directory = Path(folder_path).expanduser()
     if not directory.is_dir():
         raise IndexingError("Le chemin sélectionné n'est pas un dossier valide.")
