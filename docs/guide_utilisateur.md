@@ -1,0 +1,162 @@
+# Guide utilisateur
+
+Cette documentation explique comment utiliser l'application pour rechercher des informations dans des documents.
+
+## 1. Avant de commencer
+
+L'application doit être lancée avec son fichier `.exe`.
+
+Conservez le fichier `.exe` au même endroit que les fichiers du programme et le dossier `data`. Ne déplacez pas ces éléments séparément.
+
+Pour démarrer :
+
+1. Ouvrez le dossier de l'application.
+2. Double-cliquez sur le fichier `.exe`.
+3. Attendez l'ouverture de la fenêtre de l'application.
+
+## 2. Préparer les documents
+
+Au premier lancement, l'application demande de choisir un dossier.
+
+1. Cliquez sur **Ouvrir un dossier**.
+2. Sélectionnez le dossier qui contient vos documents.
+3. Répondez **Oui** lorsque l'application demande si elle doit indexer le dossier.
+4. Attendez la fin de la préparation.
+
+Les formats suivants peuvent être utilisés :
+
+- `.txt`
+- `.nb`
+- `.md`
+- `.pdf`
+- `.docx`
+- `.csv`
+- `.xml`
+- `.xlsx`
+
+Les fichiers doivent être lisibles. Un fichier vide, corrompu ou protégé peut être ignoré.
+
+## 3. Effectuer une recherche
+
+1. Saisissez votre question ou vos mots-clés dans **Votre recherche**.
+2. Choisissez un ou plusieurs modes :
+   - **Hybride** : conseillé pour une recherche générale.
+   - **Vectoriel** : conseillé pour une question formulée avec des synonymes.
+   - **Lexical** : conseillé pour un mot, un sigle ou un terme exact.
+3. Cliquez sur **Rechercher**.
+
+Vous pouvez sélectionner plusieurs modes pour comparer les résultats.
+
+### Lire les résultats
+
+Chaque résultat affiche :
+
+- **Source** : le fichier d'origine ;
+- **Score brut** : niveau de correspondance donné par le mode choisi ;
+- **Contenu** : passage trouvé dans le document.
+
+Les mots de la recherche sont surlignés dans le contenu.
+
+Les scores ne sont pas directement comparables entre les différents modes.
+
+## 4. Recherche avec aide automatique
+
+L'option **Activer les descriptions et la synthèse IA** peut être cochée avant la recherche.
+
+Elle permet d'obtenir :
+
+- une description courte pour chaque passage ;
+- une synthèse générale des meilleurs passages.
+
+Cette option peut rendre la recherche plus longue. Elle peut être laissée décochée pour obtenir les résultats plus rapidement.
+
+## 5. Filtrer les résultats
+
+### Filtrer par format
+
+Dans **Extensions**, sélectionnez les formats que vous souhaitez rechercher.
+
+Tous les formats sont sélectionnés par défaut.
+
+### Rechercher dans un dossier précis
+
+Cliquez sur **Ouvrir un dossier**, puis répondez **Non** lorsque l'application demande si elle doit indexer le dossier.
+
+Le dossier sera utilisé comme filtre :
+
+- les anciens documents restent disponibles ;
+- aucun nouveau document n'est ajouté ;
+- seuls les résultats provenant de ce dossier sont affichés.
+
+Pour remplacer les documents préparés par ceux d'un autre dossier, répondez **Oui** à la question d'indexation.
+
+## 6. Modifier les paramètres
+
+Les paramètres sont disponibles dans **Paramètres (.env) & Base de données**.
+
+Vous pouvez modifier :
+
+- l'adresse du service de traitement ;
+- les modèles utilisés ;
+- le nombre de résultats ;
+- la taille des passages ;
+- les formats pris en compte.
+
+Cliquez sur **Enregistrer dans .env** pour conserver les changements.
+
+Après une modification du modèle utilisé pour la recherche par sens, il peut être nécessaire de reconstruire la base de données.
+
+## 7. Reconstruire la base de données
+
+Cette action peut être utile après :
+
+- un changement de modèle ;
+- une modification importante des documents ;
+- une erreur de préparation ;
+- une base de données devenue incohérente.
+
+Dans **Paramètres (.env) & Base de données** :
+
+1. Cliquez sur **Reconstruire la base de données**.
+2. Attendez la fin de la préparation.
+
+La reconstruction supprime les anciens résultats préparés, puis réindexe le dossier actif.
+
+## 8. Problèmes fréquents
+
+### Aucun résultat n'apparaît
+
+Vérifiez :
+
+- que le dossier a bien été préparé ;
+- que les formats souhaités sont cochés ;
+- que le dossier de recherche est le bon ;
+- que la recherche contient des mots assez précis.
+
+Essayez aussi le mode **Lexical** pour rechercher un mot exact.
+
+### Aucun fichier n'est trouvé
+
+Vérifiez que le dossier contient au moins un format pris en charge et que les fichiers ne sont pas vides.
+
+### La recherche est lente
+
+Essayez de :
+
+- désactiver les descriptions et la synthèse automatique ;
+- réduire le nombre de résultats ;
+- utiliser une recherche plus courte ;
+- sélectionner moins de modes.
+
+### Une erreur apparaît après un changement de modèle
+
+Reconstruisez la base de données depuis l'application.
+
+### La fenêtre ne s'ouvre pas
+
+Vérifiez que :
+
+- le fichier `.exe` est bien présent ;
+- les fichiers du programme sont au même endroit ;
+- le dossier `data` est présent ;
+- aucune ancienne fenêtre de l'application n'est encore ouverte.

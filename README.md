@@ -32,6 +32,12 @@ Chaque méthode de recherche a ses forces et ses limites :
 
 ---
 
+## 📘 Guide utilisateur
+
+Pour apprendre à utiliser l'application facilement et rapidement, consulter le **[Guide utilisateur](docs/guide_utilisateur.md)**.
+
+---
+
 ## 🌐 Explorer le Projet en Ligne
 
 Vous pouvez inspecter, visualiser et explorer l'intégralité de ce dépôt via ces outils en ligne :
