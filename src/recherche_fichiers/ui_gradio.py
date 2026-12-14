@@ -580,7 +580,7 @@ async def rechercher_ui(
     selected_extensions: list[str] | None = None,
     start_directory: str | None = None,
 ):
-    """Affiche le temps écoulé et désactive le bouton pendant la recherche."""
+    """Affiche le temps écoulé, désactive Rechercher et affiche Annuler pendant la recherche."""
     start_time = time.perf_counter()
     search_task = asyncio.create_task(
         rechercher(
@@ -593,7 +593,11 @@ async def rechercher_ui(
         )
     )
     try:
-        yield "<p>Recherche en cours : 0 s</p>", gr.update(interactive=False)
+        yield (
+            "<p>Recherche en cours : 0 s</p>",
+            gr.update(interactive=False),
+            gr.update(visible=True),
+        )
         while not search_task.done():
             await asyncio.wait((search_task,), timeout=1.0)
             if not search_task.done():
@@ -601,16 +605,26 @@ async def rechercher_ui(
                 yield (
                     f"<p>Recherche en cours : {elapsed_seconds:.0f} s</p>",
                     gr.update(interactive=False),
+                    gr.update(visible=True),
                 )
         result = await search_task
     except Exception:
-        yield gr.update(), gr.update(interactive=True)
+        yield gr.update(), gr.update(interactive=True), gr.update(visible=False)
         raise
     finally:
         if not search_task.done():
             search_task.cancel()
             await asyncio.gather(search_task, return_exceptions=True)
-    yield result, gr.update(interactive=True)
+    yield result, gr.update(interactive=True), gr.update(visible=False)
+
+
+def cancel_search():
+    """Réinitialise l'interface après l'annulation d'une recherche en cours."""
+    return (
+        "<p>Recherche annulée.</p>",
+        gr.update(interactive=True),
+        gr.update(visible=False),
+    )
 
 
 def _active_models_markdown(llm_model: str, embedding_model: str) -> str:
@@ -1010,11 +1024,15 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
                         value=False,
                         info="Optionnel. Laisser décoché pour une recherche instantanée.",
                     )
-                    search_button = gr.Button("Rechercher", variant="primary")
+                    with gr.Row():
+                        search_button = gr.Button("Rechercher", variant="primary")
+                        cancel_search_button = gr.Button(
+                            "Annuler", variant="stop", visible=False
+                        )
 
             results_output = gr.HTML(elem_classes=["results-output"])
 
-            gr.on(
+            search_event = gr.on(
                 triggers=[search_button.click, query_input.submit],
                 fn=rechercher_ui,
                 inputs=[
@@ -1024,7 +1042,13 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
                     extension_filter,
                     directory_state,
                 ],
-                outputs=[results_output, search_button],
+                outputs=[results_output, search_button, cancel_search_button],
+                show_progress="hidden",
+            )
+            cancel_search_button.click(
+                fn=cancel_search,
+                outputs=[results_output, search_button, cancel_search_button],
+                cancels=[search_event],
                 show_progress="hidden",
             )
 

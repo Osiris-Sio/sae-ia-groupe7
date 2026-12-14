@@ -179,11 +179,20 @@ class GradioSearchTests(unittest.IsolatedAsyncioTestCase):
             update.call_args_list,
             [
                 unittest.mock.call(interactive=False),
+                unittest.mock.call(visible=True),
                 unittest.mock.call(interactive=True),
+                unittest.mock.call(visible=False),
             ],
         )
         search.assert_awaited_once()
         self.assertIn("execution_start_time", search.await_args.kwargs)
+
+    def test_cancel_search_resets_buttons_and_displays_status(self):
+        """Vérifie que cancel_search() réactive Rechercher et masque Annuler."""
+        status, search_btn, cancel_btn = ui_gradio.cancel_search()
+        self.assertIn("Recherche annulée", status)
+        self.assertTrue(search_btn["interactive"])
+        self.assertFalse(cancel_btn["visible"])
 
     def test_format_results_html_includes_only_selected_panel(self):
         """
@@ -383,8 +392,9 @@ class GradioSearchTests(unittest.IsolatedAsyncioTestCase):
             if component.get("props", {}).get("elem_id") == "indexing-modal"
         )
 
-        self.assertEqual(len(cancel_events), 1)
-        self.assertEqual(len(cancel_events[0]["cancels"]), 3)
+        self.assertEqual(len(cancel_events), 2)
+        cancel_counts = sorted(len(dep["cancels"]) for dep in cancel_events)
+        self.assertEqual(cancel_counts, [1, 3])
         self.assertFalse(modal["props"]["visible"])
 
     async def test_initial_indexing_displays_selected_directory(self):
