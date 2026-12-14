@@ -1,0 +1,7 @@
+id_exo,theme,notion_principale,niveau,outils_conseilles,resume
+EXO01,Divisibilite,Division euclidienne et PGCD,S1,Python / papier,Calculer le reste et le quotient puis trouver le PGCD par algorithme d'Euclide
+EXO02,Identite de Bezout,Equations diophantiennes ax + by = c,S1,Python,Verifier si le PGCD divise c et determiner une solution particuliere
+EXO03,Nombres premiers,Decomposition en facteurs premiers,S1,Mathematica,Tester la primalite et factoriser des entiers pour calculer le PPCM
+EXO04,Congruences,Calcul modulaire dans Z/nZ,S1,Calculatrice,Simplifier des puissances modulo n et trouver l'inverse modulaire
+EXO05,Cryptographie RSA,Chiffrement et dechiffrement asymetrique,S1,Mathematica / Python,Choisir p et q premiers calculer phi(n) puis determiner la cle privee d
+EXO06,Graphes,Chaines euleriennes et matrices d'adjacence,S1,Papier,Determiner les degres des sommets et parcourir les composantes connexes

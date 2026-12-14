@@ -1,0 +1,643 @@
+(***********************************************************************
+
+                    Mathematica-Compatible Notebook
+
+This notebook can be used on any computer system with Mathematica 3.0,
+MathReader 3.0, or any compatible application. The data for the notebook 
+starts with the line of stars above.
+
+To get the notebook into a Mathematica-compatible application, do one of 
+the following:
+
+* Save the data starting with the line of stars above into a file
+  with a name ending in .nb, then open the file inside the application;
+
+* Copy the data starting with the line of stars above to the
+  clipboard, then use the Paste menu command inside the application.
+
+Data for notebooks contains only printable 7-bit ASCII and can be
+sent directly in email or through ftp in text mode.  Newlines can be
+CR, LF or CRLF (Unix, Macintosh or MS-DOS style).
+
+NOTE: If you modify the data for this notebook not in a Mathematica-
+compatible application, you must delete the line below containing the 
+word CacheID, otherwise Mathematica-compatible applications may try to 
+use invalid cache data.
+
+For more information on notebooks and Mathematica-compatible 
+applications, contact Wolfram Research:
+  web: http://www.wolfram.com
+  email: info@wolfram.com
+  phone: +1-217-398-0700 (U.S.)
+
+Notebook reader applications are available free of charge from 
+Wolfram Research.
+***********************************************************************)
+
+(*CacheID: 232*)
+
+
+(*NotebookFileLineBreakTest
+NotebookFileLineBreakTest*)
+(*NotebookOptionsPosition[     13490,        460]*)
+(*NotebookOutlinePosition[     14218,        485]*)
+(*  CellTagsIndexPosition[     14174,        481]*)
+(*WindowFrame->Normal*)
+
+
+
+Notebook[{
+Cell["Codage RSA", "Title",
+  TextAlignment->Center],
+
+Cell[BoxData[
+    \(\(On\ r\[EAcute]pondra\ \[AGrave]\ chaque\ question\ en\ cr\[EAcute]ant
+      \ une\ \ cellule\ juste\ apr\[EGrave]s\ la\ celulle\ contenant\ \ la\ 
+      question\ \)\)], "Output"],
+
+Cell["Du texte \[AGrave] un nombre", "Subtitle",
+  TextAlignment->Center],
+
+Cell[CellGroupData[{
+
+Cell["\<\
+Num\[EAcute]ration de base 192. La liste suivante donne les chiffres qu'on \
+utilisera pour la base 192\
+\>", "Section"],
+
+Cell[BoxData[
+    \({"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", 
+      "E", \n\ \ \ \ "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", 
+      "Q", "R", "S", "T", "U", "V", "W", \n\ \ \ \ "X", "Y", "Z", "a", "b", 
+      "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", \n
+      \ \ \ \ "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "!", 
+      "\"", "#", "$", "%", "&", "'", \n\ \ \ \ "(", ")", "*", "+", ",", "-", 
+      ".", "/", ":", ";", "<", "=", ">", "?", "@", "[", "\\", "]", \n\ \ \ \ 
+      "^", "_", "`", "{", "|", "}", "~", "\.7f", "\.9e", " ", 
+      "\[DownExclamation]", "\[Cent]", "\[Sterling]", "\[Currency]", 
+      "\[Yen]", "\.a6", "\[Section]", \n\ \ \ \ "\.a8", "\[Copyright]", 
+      "\.aa", "\[LeftGuillemet]", "\[Not]", "\[Hyphen]", 
+      "\[RegisteredTrademark]", "\.af", "\[Degree]", "\[PlusMinus]", "\.b2", 
+      "\.b3", "\.b4", "\[Micro]", "\[Paragraph]", "\[CenterDot]", "\.b8", 
+      "\.b9", \n\ \ \ \ "\.ba", "\[RightGuillemet]", "\.bc", "\.bd", "\.be", 
+      "\[DownQuestion]", "\[CapitalAGrave]", "\[CapitalAAcute]", 
+      "\[CapitalAHat]", "\[CapitalATilde]", "\[CapitalADoubleDot]", 
+      "\[CapitalARing]", "\[CapitalAE]", "\[CapitalCCedilla]", 
+      "\[CapitalEGrave]", "\[CapitalEAcute]", "\[CapitalEHat]", 
+      "\[CapitalEDoubleDot]", \n\ \ \ \ "\[CapitalIGrave]", 
+      "\[CapitalIAcute]", "\[CapitalIHat]", "\[CapitalIDoubleDot]", 
+      "\[CapitalEth]", "\[CapitalNTilde]", "\[CapitalOGrave]", 
+      "\[CapitalOAcute]", "\[CapitalOHat]", "\[CapitalOTilde]", 
+      "\[CapitalODoubleDot]", "\[Times]", "\[CapitalOSlash]", 
+      "\[CapitalUGrave]", "\[CapitalUAcute]", "\[CapitalUHat]", 
+      "\[CapitalUDoubleDot]", "\[CapitalYAcute]", \n\ \ \ \ 
+      "\[CapitalThorn]", "\[SZ]", "\[AGrave]", "\[AAcute]", "\[AHat]", 
+      "\[ATilde]", "\[ADoubleDot]", "\[ARing]", "\[AE]", "\[CCedilla]", 
+      "\[EGrave]", "\[EAcute]", "\[EHat]", "\[EDoubleDot]", "\[IGrave]", 
+      "\[IAcute]", "\[IHat]", "\[IDoubleDot]", \n\ \ \ \ "\[Eth]", 
+      "\[NTilde]", "\[OGrave]", "\[OAcute]", "\[OHat]", "\[OTilde]", 
+      "\[ODoubleDot]", "\[Divide]", "\[OSlash]", "\[UGrave]", "\[UAcute]", 
+      "\[UHat]", "\[UDoubleDot]", "\[YAcute]", "\[Thorn]", "\[YDoubleDot]"}
+      \)], "Output"]
+}, Open  ]],
+
+Cell["\<\
+1. Donner  en base 10 le nombre n1 qui s'\[EAcute]crit \"GO\" en base 192.  \
+Utilisation de la multiplication et de l'addition.\
+\>", "Section"],
+
+Cell["\<\
+2. Donner en base 192 le nombre n2 qui s'\[EAcute]crit 3864 en base dix.  On \
+pourra utiliser l'algorithme du cours. Division euclidienne \[AGrave] faire \
+\"\[AGrave] la main\"\
+\>", "Section"],
+
+Cell[CellGroupData[{
+
+Cell["\<\
+3. Ouvrir le fichier rsa-aux.nb
+Evaluer le cahier  rsa-aux.nb gr\[AHat]ce au menu Kernel o\[UGrave] on \
+choisit Evaluation\\ Evaluate NoteBook. On aura alors d\[EAcute]fini les \
+fonctions suivantes \
+\>", "Section"],
+
+Cell[BoxData[{
+    FormBox[\(D\[EAcute]finition\ de\ la\ fonction\), TraditionalForm], 
+    FormBox[
+      RowBox[{"\t\t", 
+        \(BasebTodix[chaine_]\  : \ \n\ \ \ \ \ 
+          \(entr\[EAcute]e\  : \ 
+            chaine\ est\ une\ cha\[IHat]ne\ de\ \ caract\[EGrave]res\ pris\ \ 
+                dans\ la\ liste\ ci - 
+              dessus.\ \ On\ interpr\[EGrave]tre\ cette\ cha\[IHat]ne\ comme\ 
+                l' \[EAcute]criture\ d' un\ nombre\ en\ base\ 192.\)\)}], 
+      TraditionalForm], 
+    FormBox[
+      RowBox[{
+        FormBox[\(\ \ \ \ \ 
+          sortie\  : \ 
+            l' \[EAcute]criture\ en\ base\ 10\ du\ nombre\ qui\ s' 
+              \[EAcute]crit\ "cha\[IHat]ne"\ en\ base\ 192.\),
+          "TraditionalForm"], "\n"}], TraditionalForm], 
+    FormBox[
+    \(BaseDixTob[nbre_]\  : \n\t\ \ \ 
+        \(entr\[EAcute]e\  : \ 
+          nbre\ est\ l' \[EAcute]criture\ en\ base\ dix\ d' un\ entier\)\), 
+      TraditionalForm], 
+    FormBox[
+      RowBox[{"     ", 
+        \(sortie\  : \ 
+          l' \[EAcute]criture\ en\ base\ 192\ de\ l' entier\ "nbre"\), "\n", 
+        "\t\t\t"}], TraditionalForm], 
+    FormBox[
+      RowBox[{
+        \(Premier[deb_, fin_] : \n\t\(entr\[EAcute]e\  : \ deux\ entiers\)\), 
+        " "}], TraditionalForm], 
+    FormBox[
+      RowBox[{"  ", 
+        \(sortie\  : \ 
+          un\ nombre\ premier\ compris\ entre\ les\ entiers\ deb\ et\ fin\)}],
+       TraditionalForm]}], "Output"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["\<\
+4. Utiliser les fonctions pr\[EAcute]c\[EAcute]dentes pour \[EAcute]crire en \
+base 10 le message \"Ce message est un message secret\"\
+\>", "Section"],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[
+    \(BasebTodix["\<Ce message est un message secret\>"]\)], "Input"],
+
+Cell[BoxData[
+    \(739754031129790470534811403064865356285419431213181469137057744419155511
+    \)], "Output"]
+}, Open  ]]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["\<\
+5. Utiliser les fonctions pr\[EAcute]c\[EAcute]dentes pour \[EAcute]crire en \
+base 192 l'entier 
+n3=1926733398043286652843940887775261685367278896542006\
+\>", "Section"],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[
+    \(BaseDixTob[1926733398043286652843940887775261685367278896542006]\)], 
+  "Input"],
+
+Cell[BoxData[
+    \("Bravo vous avez compris"\)], "Output"]
+}, Open  ]],
+
+Cell["Codage RSA appliqu\[EAcute] aux entiers", "Subtitle",
+  TextAlignment->Center]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["\<\
+6. Un \[EAcute]metteur choisit les entiers 
+p=806031027806773809092214707862563501417358430359239 
+q=581026414079108708839118196870625418366075481815723
+V\[EAcute]rifier en utilisant la fonction PrimeQ[] que ces deux nombres sont \
+premiers.\
+\>", "Section"],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[{
+    \(p = 806031027806773809092214707862563501417358430359239\ \), 
+    \(q = 581026414079108708839118196870625418366075481815723\)}], "Input"],
+
+Cell[BoxData[
+    \(806031027806773809092214707862563501417358430359239\)], "Output"],
+
+Cell[BoxData[
+    \(581026414079108708839118196870625418366075481815723\)], "Output"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[{
+    \(PrimeQ[806031027806773809092214707862563501417358430359239\ ]\), 
+    \(PrimeQ[581026414079108708839118196870625418366075481815723]\)}], "Input"],
+
+Cell[BoxData[
+    \(True\)], "Output"],
+
+Cell[BoxData[
+    \(True\)], "Output"]
+}, Open  ]]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["\<\
+7. L'\[EAcute]metteur choisit e=344683. V\[EAcute]rifier que ce choix r\
+\[EAcute]pond bien aux conditions du cours. On pourra utiliser la fonction \
+GCD[ ] qui donne le pgcd.\
+\>", "Section"],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[
+    \(\(\ e = 344683\)\)], "Input"],
+
+Cell[BoxData[
+    \(344683\)], "Output"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[
+    \(GCD[344683, \((p - 1)\) \((q - 1)\)]\)], "Input"],
+
+Cell[BoxData[
+    \(1\)], "Output"]
+}, Open  ]]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["\<\
+8. Coder l'entier I1=12345678987654321. On notera C1 le codage de I1. On \
+pourra utiliser la fonction PowerMod[].\
+\>", "Section"],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[
+    \(\(\ I1 = 12345678987654321\)\)], "Input"],
+
+Cell[BoxData[
+    \(12345678987654321\)], "Output"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[
+    \(C1 = PowerMod[I1, e, p\ q]\)], "Input"],
+
+Cell[BoxData[
+    \(342443722806733918714214700441630704926190608535698476219780486279429694\
+976941288930652167255324041290\)], "Output"]
+}, Open  ]]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["\<\
+9. Trouver l'entier d qui permet de d\[EAcute]coder. On pourra utiliser la \
+fonction PowerMod[].\
+\>", "Section"],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[
+    \(d = PowerMod[e, \(-1\), \((p - 1)\) \((q - 1)\)]\)], "Input"],
+
+Cell[BoxData[
+    \(256289981537091109819119641024574498786375210411398900102544682819236570\
+899170602080544856942515320031\)], "Output"]
+}, Open  ]]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["\<\
+10. D\[EAcute]coder l'entier C1 et v\[EAcute]rifier qu'on retombe bien sur \
+I1.\
+\>", "Section"],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[{
+    \(PowerMod[C1, d, p\ q]\), 
+    \(I1\)}], "Input"],
+
+Cell[BoxData[
+    \(12345678987654321\)], "Output"],
+
+Cell[BoxData[
+    \(12345678987654321\)], "Output"]
+}, Open  ]],
+
+Cell["Codage RSA en partant du texte", "Subtitle",
+  TextAlignment->Center]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["\<\
+11. Donner l'entier C2 qui est le codage RSA de  \"Encore un message \
+secret\". On travaille toujours avec les entiers n et e des questions 6 et 7. \
+\
+\>", "Section"],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[{
+    \(I2 = BasebTodix["\<Encore un message secret\>"]\), 
+    \(C2 = PowerMod[I2, e, p\ q]\)}], "Input"],
+
+Cell[BoxData[
+    \(467663470974121281644271222958110206390029774466969143\)], "Output"],
+
+Cell[BoxData[
+    \(243524913777753082358227432958345846345789792833406209280838299270634323\
+079813605288891263431705324104\)], "Output"]
+}, Open  ]]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["\<\
+12. D\[EAcute]coder le message 
+C3=441066243936171111020154287538425699753904755253875433222390735834095413779\
+893707771234248772761796711
+On travaille toujours avec les entiers n et e des questions pr\[EAcute]c\
+\[EAcute]dentes.\
+\>", "Section"],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[{
+    \(C3 = 
+      441066243936171111020154287538425699753904755253875433222390735834095413\
+779893707771234248772761796711\), 
+    \(I3 = PowerMod[C3, d, p\ q]\), 
+    \(BaseDixTob[I3]\)}], "Input"],
+
+Cell[BoxData[
+    \(441066243936171111020154287538425699753904755253875433222390735834095413\
+779893707771234248772761796711\)], "Output"],
+
+Cell[BoxData[
+    \(306234655417856827750513587563238750640164432569111081880439691805523411\
+804417563302871591051\)], "Output"],
+
+Cell[BoxData[
+    \("Encore un effort il reste une question..."\)], "Output"]
+}, Open  ]],
+
+Cell["A la recherche de l'entier d", "Subtitle",
+  TextAlignment->Center]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell["\<\
+13. Un recepteur rend public
+n1=2978156959853771335552969813476667
+e1=432156769
+Vous avez intercept\[EAcute] le message cod\[EAcute] \
+C4=2127816134564373989673101342155876
+D\[EAcute]codez le. On pourra utiliser la fonction FactorInteger[ ]\
+\>", "Section"],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[{
+    \(n1 = 2978156959853771335552969813476667\), 
+    \(FactorInteger[n1]\)}], "Input"],
+
+Cell[BoxData[
+    \(2978156959853771335552969813476667\)], "Output"],
+
+Cell[BoxData[
+    \({{5204997616481083, 1}, {572172588595189249, 1}}\)], "Output"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[{
+    \(p1 = 5204997616481083\), 
+    \(q1 = 572172588595189249\)}], "Input"],
+
+Cell[BoxData[
+    \(5204997616481083\)], "Output"],
+
+Cell[BoxData[
+    \(572172588595189249\)], "Output"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+
+Cell[BoxData[{
+    \(phi = \((p1 - 1)\) \((q1 - 1)\)\), 
+    \(e1 = 432156769\), 
+    \(d1 = PowerMod[e1, \(-1\), phi]\), 
+    \(\ C4 = 2127816134564373989673101342155876\), 
+    \(I4 = PowerMod[C4, d1, n1]\), 
+    \(BaseDixTob[I4]\)}], "Input"],
+
+Cell[BoxData[
+    \(2978156959853770758175383601806336\)], "Output"],
+
+Cell[BoxData[
+    \(432156769\)], "Output"],
+
+Cell[BoxData[
+    \(1754173110408040511707595192174497\)], "Output"],
+
+Cell[BoxData[
+    \(2127816134564373989673101342155876\)], "Output"],
+
+Cell[BoxData[
+    \(177672301803553904702\)], "Output"],
+
+Cell[BoxData[
+    \(" d\[EAcute]cod\[EAcute] !"\)], "Output"]
+}, Open  ]]
+}, Open  ]]
+},
+FrontEndVersion->"Microsoft Windows 3.0",
+ScreenRectangle->{{0, 1024}, {0, 686}},
+WindowToolbars->{"RulerBar", "EditBar"},
+WindowSize->{703, 493},
+WindowMargins->{{55, Automatic}, {-2, Automatic}},
+StyleDefinitions -> "Classroom.nb"
+]
+
+
+(***********************************************************************
+Cached data follows.  If you edit this Notebook file directly, not using
+Mathematica, you must remove the line containing CacheID at the top of 
+the file.  The cache data will then be recreated when you save this file 
+from within Mathematica.
+***********************************************************************)
+
+(*CellTagsOutline
+CellTagsIndex->{}
+*)
+
+(*CellTagsIndex
+CellTagsIndex->{}
+*)
+
+(*NotebookFileOutline
+Notebook[{
+Cell[1709, 49, 52, 1, 55, "Title"],
+Cell[1764, 52, 201, 3, 49, "Output"],
+Cell[1968, 57, 73, 1, 41, "Subtitle"],
+
+Cell[CellGroupData[{
+Cell[2066, 62, 130, 3, 56, "Section"],
+Cell[2199, 67, 2287, 33, 243, "Output"]
+}, Open  ]],
+Cell[4501, 103, 155, 3, 56, "Section"],
+Cell[4659, 108, 205, 4, 77, "Section"],
+
+Cell[CellGroupData[{
+Cell[4889, 116, 227, 5, 98, "Section"],
+Cell[5119, 123, 1451, 36, 258, "Output"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+Cell[6607, 164, 161, 3, 56, "Section"],
+
+Cell[CellGroupData[{
+Cell[6793, 171, 83, 1, 50, "Input"],
+Cell[6879, 174, 111, 2, 49, "Output"]
+}, Open  ]]
+}, Open  ]],
+
+Cell[CellGroupData[{
+Cell[7039, 182, 180, 4, 77, "Section"],
+
+Cell[CellGroupData[{
+Cell[7244, 190, 100, 2, 50, "Input"],
+Cell[7347, 194, 59, 1, 49, "Output"]
+}, Open  ]],
+Cell[7421, 198, 84, 1, 41, "Subtitle"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+Cell[7542, 204, 268, 6, 119, "Section"],
+
+Cell[CellGroupData[{
+Cell[7835, 214, 158, 2, 70, "Input"],
+Cell[7996, 218, 85, 1, 49, "Output"],
+Cell[8084, 221, 85, 1, 49, "Output"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+Cell[8206, 227, 166, 2, 70, "Input"],
+Cell[8375, 231, 38, 1, 49, "Output"],
+Cell[8416, 234, 38, 1, 49, "Output"]
+}, Open  ]]
+}, Open  ]],
+
+Cell[CellGroupData[{
+Cell[8503, 241, 202, 4, 77, "Section"],
+
+Cell[CellGroupData[{
+Cell[8730, 249, 49, 1, 50, "Input"],
+Cell[8782, 252, 40, 1, 49, "Output"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+Cell[8859, 258, 69, 1, 50, "Input"],
+Cell[8931, 261, 35, 1, 49, "Output"]
+}, Open  ]]
+}, Open  ]],
+
+Cell[CellGroupData[{
+Cell[9015, 268, 141, 3, 56, "Section"],
+
+Cell[CellGroupData[{
+Cell[9181, 275, 61, 1, 50, "Input"],
+Cell[9245, 278, 51, 1, 49, "Output"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+Cell[9333, 284, 59, 1, 50, "Input"],
+Cell[9395, 287, 138, 2, 49, "Output"]
+}, Open  ]]
+}, Open  ]],
+
+Cell[CellGroupData[{
+Cell[9582, 295, 124, 3, 56, "Section"],
+
+Cell[CellGroupData[{
+Cell[9731, 302, 81, 1, 50, "Input"],
+Cell[9815, 305, 138, 2, 49, "Output"]
+}, Open  ]]
+}, Open  ]],
+
+Cell[CellGroupData[{
+Cell[10002, 313, 107, 3, 56, "Section"],
+
+Cell[CellGroupData[{
+Cell[10134, 320, 69, 2, 70, "Input"],
+Cell[10206, 324, 51, 1, 49, "Output"],
+Cell[10260, 327, 51, 1, 49, "Output"]
+}, Open  ]],
+Cell[10326, 331, 75, 1, 41, "Subtitle"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+Cell[10438, 337, 178, 4, 77, "Section"],
+
+Cell[CellGroupData[{
+Cell[10641, 345, 119, 2, 70, "Input"],
+Cell[10763, 349, 88, 1, 49, "Output"],
+Cell[10854, 352, 138, 2, 49, "Output"]
+}, Open  ]]
+}, Open  ]],
+
+Cell[CellGroupData[{
+Cell[11041, 360, 257, 6, 140, "Section"],
+
+Cell[CellGroupData[{
+Cell[11323, 370, 213, 5, 130, "Input"],
+Cell[11539, 377, 138, 2, 68, "Output"],
+Cell[11680, 381, 129, 2, 68, "Output"],
+Cell[11812, 385, 77, 1, 49, "Output"]
+}, Open  ]],
+Cell[11904, 389, 73, 1, 41, "Subtitle"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+Cell[12014, 395, 267, 7, 140, "Section"],
+
+Cell[CellGroupData[{
+Cell[12306, 406, 102, 2, 70, "Input"],
+Cell[12411, 410, 68, 1, 49, "Output"],
+Cell[12482, 413, 82, 1, 49, "Output"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+Cell[12601, 419, 90, 2, 70, "Input"],
+Cell[12694, 423, 50, 1, 49, "Output"],
+Cell[12747, 426, 52, 1, 49, "Output"]
+}, Open  ]],
+
+Cell[CellGroupData[{
+Cell[12836, 432, 245, 6, 150, "Input"],
+Cell[13084, 440, 68, 1, 49, "Output"],
+Cell[13155, 443, 43, 1, 49, "Output"],
+Cell[13201, 446, 68, 1, 49, "Output"],
+Cell[13272, 449, 68, 1, 49, "Output"],
+Cell[13343, 452, 55, 1, 49, "Output"],
+Cell[13401, 455, 61, 1, 49, "Output"]
+}, Open  ]]
+}, Open  ]]
+}
+]
+*)
+
+
+
+
+(***********************************************************************
+End of Mathematica Notebook file.
+***********************************************************************)
+
