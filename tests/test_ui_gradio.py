@@ -834,6 +834,37 @@ class GradioSearchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res[6], 5)
         self.assertIn("Paramètres enregistrés", res[11])
 
+    @patch("recherche_fichiers.ui_gradio.gr.Warning")
+    async def test_check_ollama_servers_ui_warns_only_for_unreachable(self, mock_warning):
+        """Vérifie que check_ollama_servers_ui() signale uniquement les serveurs injoignables."""
+        # 1. URL partagée joignable -> aucun popup
+        with (
+            patch.object(ui_gradio.settings, "ollama_url", "http://localhost:11434"),
+            patch.object(ui_gradio.settings, "ollama_embedding_url", None),
+            patch.object(ui_gradio.settings, "ollama_llm_url", None),
+            patch.object(
+                ui_gradio, "is_server_running", new_callable=AsyncMock, return_value=True
+            ) as mock_ping,
+        ):
+            await ui_gradio.check_ollama_servers_ui()
+        mock_ping.assert_awaited_once_with(host="http://localhost:11434", timeout=2.0)
+        mock_warning.assert_not_called()
+
+        # 2. Serveurs distincts où seul le LLM échoue -> popup ciblé sur le LLM
+        async def fake_ping(host: str | None = None, timeout: float = 2.0) -> bool:
+            return host == "http://localhost:11434"
+
+        with (
+            patch.object(ui_gradio.settings, "ollama_embedding_url", "http://localhost:11434"),
+            patch.object(ui_gradio.settings, "ollama_llm_url", "http://10.22.28.190:11434"),
+            patch.object(ui_gradio, "is_server_running", side_effect=fake_ping),
+        ):
+            await ui_gradio.check_ollama_servers_ui()
+        mock_warning.assert_called_once()
+        warn_msg = mock_warning.call_args[0][0]
+        self.assertIn("LLM (http://10.22.28.190:11434)", warn_msg)
+        self.assertNotIn("Embedding (http://localhost:11434)", warn_msg)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -94,9 +94,13 @@ except ImportError:
 from recherche_fichiers.responsive_css import RESPONSIVE_CSS
 
 try:
-    from recherche_fichiers.ollama_client import OllamaConnectionError, OllamaError
+    from recherche_fichiers.ollama_client import (
+        OllamaConnectionError,
+        OllamaError,
+        is_server_running,
+    )
 except ImportError:
-    from ollama_client import OllamaConnectionError, OllamaError
+    from ollama_client import OllamaConnectionError, OllamaError, is_server_running
 
 
 try:
@@ -675,6 +679,36 @@ def save_settings_ui(
     )
 
 
+def _configured_ollama_targets() -> list[tuple[str, str]]:
+    """Retourne les couples `(rôle, url)` Ollama actifs, dédupliqués si identiques."""
+    if settings is None:
+        return [("Embedding & LLM", "http://localhost:11434")]
+
+    emb_url = (settings.ollama_embedding_url or settings.ollama_url).strip().rstrip("/")
+    llm_url = (settings.ollama_llm_url or settings.ollama_url).strip().rstrip("/")
+    if emb_url == llm_url:
+        return [("Embedding & LLM", emb_url)]
+    return [("Embedding", emb_url), ("LLM", llm_url)]
+
+
+async def check_ollama_servers_ui(timeout: float = 2.0) -> None:
+    """Ping les serveurs Ollama configurés et affiche un popup `gr.Warning` si l'un échoue."""
+    targets = _configured_ollama_targets()
+    statuses = await asyncio.gather(
+        *(is_server_running(host=url, timeout=timeout) for _, url in targets)
+    )
+    unreachable = [
+        f"{role} ({url})"
+        for (role, url), is_ok in zip(targets, statuses)
+        if not is_ok
+    ]
+    if unreachable:
+        gr.Warning(
+            f"Serveur(s) Ollama inaccessible(s) : {' | '.join(unreachable)}. "
+            "Vérifiez qu'Ollama est démarré ou corrigez l'URL dans « Paramètres (.env) »."
+        )
+
+
 def reset_settings_ui():
     """Réinitialise les paramètres du formulaire et du fichier `.env` aux valeurs par défaut."""
     default_formats = ", ".join(sorted(DEFAULT_SUPPORTED_FORMATS))
@@ -879,6 +913,9 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
                     fn=save_settings_ui,
                     inputs=settings_fields,
                     outputs=[settings_status, models_banner, extension_filter],
+                ).then(
+                    fn=check_ollama_servers_ui,
+                    show_progress="hidden",
                 )
                 reset_settings_button.click(
                     fn=reset_settings_ui,
@@ -888,6 +925,9 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
                         models_banner,
                         extension_filter,
                     ],
+                ).then(
+                    fn=check_ollama_servers_ui,
+                    show_progress="hidden",
                 )
                 rebuild_db_button.click(
                     fn=rebuild_database_ui,
@@ -988,6 +1028,7 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
             cancels=[search_directory_event, setup_directory_event],
             show_progress="hidden",
         )
+        demo.load(fn=check_ollama_servers_ui, show_progress="hidden")
     return demo
 
 
