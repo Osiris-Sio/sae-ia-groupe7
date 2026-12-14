@@ -1133,14 +1133,18 @@ async def index_selected_folder(folder_path: str | None):
     if not directory.is_dir():
         raise IndexingError("Le chemin sélectionné n'est pas un dossier valide.")
 
+    start_time = time.perf_counter()
     indexed_chunks = await index_directory_exclusive(directory)
     if indexed_chunks == 0:
         # Un index vide n'est pas un succès : le dossier ne sera pas mémorisé.
         raise IndexingError(_NO_INDEXED_FILES_MESSAGE)
 
+    elapsed = time.perf_counter() - start_time
     selected_directory = _save_selected_directory(directory)
+    status = f"Indexation terminée : {indexed_chunks} fragment(s) ajouté(s) en {elapsed:.2f} s."
+    gr.Info(status)
     return (
-        f"Indexation terminée : {indexed_chunks} fragment(s) ajouté(s).",
+        status,
         gr.update(visible=False),
         gr.update(visible=True),
         selected_directory,
@@ -1155,12 +1159,14 @@ async def select_search_directory(folder_path: str, should_index: bool):
 
     directory = directory.resolve()
     if should_index:
+        start_time = time.perf_counter()
         indexed_chunks = await index_directory_exclusive(directory)
         if indexed_chunks == 0:
             # Ne pas changer le filtre si aucun document n'a été indexé.
             raise IndexingError(_NO_INDEXED_FILES_MESSAGE)
+        elapsed = time.perf_counter() - start_time
         status = (
-            f"{indexed_chunks} fragment(s) indexé(s) depuis ce dossier. "
+            f"{indexed_chunks} fragment(s) indexé(s) depuis ce dossier en {elapsed:.2f} s. "
             "Seuls les formats pris en charge sont indexés."
         )
     else:

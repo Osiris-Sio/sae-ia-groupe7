@@ -922,6 +922,30 @@ class GradioSearchTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("LLM (http://10.22.28.190:11434)", warn_msg)
         self.assertNotIn("Embedding (http://localhost:11434)", warn_msg)
 
+    @patch("recherche_fichiers.ui_gradio.gr.Info")
+    async def test_select_search_directory_notification_includes_elapsed_seconds(
+        self, mock_info
+    ):
+        """Vérifie que la notification de fin d'indexation affiche le temps en secondes."""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with (
+                patch.object(
+                    ui_gradio,
+                    "index_directory_exclusive",
+                    new_callable=AsyncMock,
+                    return_value=7,
+                ),
+                patch.object(
+                    ui_gradio, "_save_selected_directory", return_value=temp_dir
+                ),
+            ):
+                await ui_gradio.select_search_directory(temp_dir, True)
+
+        mock_info.assert_called_once()
+        notif = mock_info.call_args[0][0]
+        self.assertIn("7 fragment(s) indexé(s)", notif)
+        self.assertRegex(notif, r"en \d+\.\d{2} s\.")
+
 
 if __name__ == "__main__":
     unittest.main()
