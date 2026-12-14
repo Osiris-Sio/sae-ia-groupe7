@@ -80,15 +80,20 @@ Vous pouvez inspecter, visualiser et explorer l'intégralité de ce dépôt via 
   - Messages d'alerte clairs (`gr.Warning`) et désactivation du bouton pendant le traitement (`ui_gradio.py`).
   - Externalisation complète de la configuration via `pydantic-settings` et `.env` (avec URLs dédiées Embedding / LLM).
   - Tests d'intégration bout-en-bout (`tests/service/test_search.py`) portant la suite à **117 tests automatiques**.
-- 🟡 **Sprint 5 (En cours — Finitions, Dataset de Démo & Préparation à l'Évaluation) :**
-  - US 1.5.7 terminée : prise en charge de la recherche dans les fichiers `.nb`, `.xml` et `.xlsx`.
-  - Finalisation du jeu de données `data/demo/` (2 à 3 fichiers représentatifs par format) et filtrage par extension/dossier (bonus).
-  - Rédaction finale du `README.md` (installation, `.env`, rôles), démonstration reproductible chronométrée et revue de code croisée.
-  - _(Bonus / Perspectives)_ Intégration d'un modèle vision **VLM** (`qwen3-vl`) pour exploiter le contenu visuel des documents et packaging en exécutable **`.exe`** autonome.
+- 🟡 **Sprint 5 (En cours — Finitions, Packaging & Améliorations UI) :**
+  - Jeu de données `data/demo/` finalisé et anonymisé (`maths/` et `informatique/`, 2 fichiers concrets par format sur les 8 formats supportés).
+  - Prise en charge complète des formats `.nb`, `.xml` et `.xlsx` (US 1.5.7).
+  - Filtrage combiné par extension et dossier de départ (US 1.5.2) et interface Gradio responsive via `responsive_css.py` (US 1.5.3).
+  - Gestion directe dans l'interface des paramètres `.env` (sauvegarde, réinitialisation, alerte de reconstruction), reconstruction et suppression de la base + annulation de recherche/indexation, et vérification automatique de connexion aux serveurs Ollama (US 1.5.6).
+  - Création automatique d'un `.env` local par défaut au démarrage s'il est absent, et génération d'un exécutable Windows autonome `.exe` allégé via `scripts/build_exe.py` (US 1.5.4).
+  - **156 tests automatiques** au total et guide utilisateur (`docs/guide_utilisateur.md`).
+  - _(Perspectives)_ Intégration d'un modèle vision **VLM** (`qwen3-vl`) pour exploiter le contenu visuel des documents scannés ou images.
 
 ---
 
 ## 🚀 Démarrage Rapide (En 3 étapes)
+
+👉 Pour une utilisation pas à pas sans terminal, consultez le **[Guide Utilisateur](docs/guide_utilisateur.md)**.
 
 ### 1. Prérequis
 
@@ -129,16 +134,26 @@ py -3.11 src/recherche_fichiers/service/core.py data/demo
 py -3.11 src/recherche_fichiers/ui_gradio.py
 ```
 
-L'application s'ouvre dans votre navigateur à l'adresse : **http://127.0.0.1:7860**. Vous pouvez y sélectionner un ou plusieurs modes (**Hybride**, **Vectoriel** et/ou **Lexical**) pour comparer leurs résultats, avec surlignage des termes et descriptions LLM.
+L'application s'ouvre dans votre navigateur à l'adresse : **http://127.0.0.1:7860**. Vous pouvez y sélectionner un ou plusieurs modes (**Hybride**, **Vectoriel** et/ou **Lexical**) pour comparer leurs résultats, avec surlignage des termes, descriptions LLM et annulation en direct. Un fichier `.env` local par défaut est créé automatiquement s'il n'existe pas encore.
+
+### 📦 Générer / Lancer la version exécutable (`.exe`)
+
+Pour packager l'application en exécutable Windows autonome (sans Python requis sur le poste cible) :
+
+```powershell
+py -3.11 scripts/build_exe.py
+```
+
+Lancez ensuite `dist/RechercheFichiers/RechercheFichiers.exe` (en copiant le dossier complet `dist/RechercheFichiers/` pour le partager).
 
 ---
 
 ## 🧪 Lancer les Tests
 
-Les tests vérifient automatiquement le code en moins d'une seconde, sans avoir besoin d'allumer Ollama :
+Les tests vérifient automatiquement le code en quelques secondes, sans avoir besoin d'allumer Ollama (ils restent isolés du `.env` local) :
 
 ```powershell
-# Lancer tous les tests (117 tests unitaires et d'intégration)
+# Lancer tous les tests (156 tests unitaires et d'intégration)
 py -3.11 -m unittest discover tests
 ```
 
@@ -169,7 +184,7 @@ Le projet intègre un pipeline CI/CD complet (automatique et manuel) :
 
 - **Automatique sur GitHub Actions (`.github/workflows/ci.yml`) :**
   - Se déclenche automatiquement à chaque **Push** et **Pull Request** vers les branches `main` et `dev`.
-  - Exécute les 117 tests, contrôle la syntaxe et s'assure qu'aucun fichier sensible (bases SQLite/Chroma) n'est commité, sous environnement officiel Windows (`windows-latest` avec PowerShell).
+  - Exécute les 156 tests, contrôle la syntaxe et s'assure qu'aucun fichier sensible (bases SQLite/Chroma) n'est commité, sous environnement officiel Windows (`windows-latest` avec PowerShell).
   - Déclenchable également manuellement depuis l'onglet **Actions** de GitHub (_Run workflow_).
 - **Manuelle en local avant commit (`scripts/verify.ps1`) :**
   - Exécutez simplement avant de commiter pour tout valider en 1 seconde :
@@ -194,23 +209,26 @@ Le projet intègre un pipeline CI/CD complet (automatique et manuel) :
 sae-ia-groupe7/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml           # Pipeline CI/CD GitHub Actions (117 tests auto sur PR et push)
+│       └── ci.yml           # Pipeline CI/CD GitHub Actions (156 tests auto sur PR et push)
 ├── data/
-│   ├── demo/                # Fichiers d'exemples (.txt, .nb, .md, .pdf, .docx, .csv, .xml, .xlsx)
+│   ├── demo/                # 16 fichiers d'exemple (maths/ & informatique/, 2 par format)
 │   ├── chroma/              # Base de données vectorielle ChromaDB
 │   └── lexical.db           # Base de données lexicale SQLite FTS5 (BM25)
 ├── docs/
 │   ├── development_quality.md # Guide de qualité logicielle, normes de code et CI/CD
+│   ├── guide_utilisateur.md   # Guide d'utilisation pas à pas pour l'utilisateur final
 │   ├── monitoring/          # Suivi officiel des Sprints (sprint-00 à sprint-05)
 │   └── troubleshooting.md   # Guide de dépannage et débogage
 ├── scripts/
+│   ├── build_exe.py         # Génère l'exécutable Windows autonome (.exe) via PyInstaller
 │   ├── verify.ps1           # Script PowerShell de vérification pré-commit locale
 │   ├── verify.py            # Script Python multiplateforme de validation des tests
 │   └── install_hook.ps1     # Installe le hook Git pre-commit automatique
 ├── src/
 │   └── recherche_fichiers/
-│       ├── config.py        # Réglages généraux (adresses, modèles, options)
-│       ├── ui_gradio.py     # Interface web utilisateur (multi-modes, surlignage, LLM)
+│       ├── config.py        # Réglages généraux (.env auto-créé, URLs, modèles, options)
+│       ├── responsive_css.py # Mise en page adaptative et styles
+│       ├── ui_gradio.py     # Interface web utilisateur (recherche, filtres, paramètres)
 │       ├── service/         # Découpage des textes, parsing, synthèse et recherche
 │       │   ├── core.py      # Programme principal (indexation, search_mixed, RRF, synthesize)
 │       │   └── utils.py     # Parsers multi-formats, découpage (chunking)
@@ -221,7 +239,7 @@ sae-ia-groupe7/
 │           ├── embedding.py # Création des vecteurs (EmbeddingGemma)
 │           ├── llm.py       # Fonctions LLM (reformulation, synthèse, thèmes)
 │           └── vlm.py       # Modèle vision (prévu pour plus tard)
-├── tests/                   # 117 tests automatiques organisés par domaine
+├── tests/                   # 156 tests automatiques organisés par domaine
 │   ├── test_ui_gradio.py    # Tests unitaires de l'interface Gradio et du surlignage
 │   ├── ollama/              # Tests unitaires du client Ollama (base, embedding, llm)
 │   ├── storage/             # Tests unitaires de VectorStore et LexicalStore
@@ -237,25 +255,25 @@ sae-ia-groupe7/
 
 La configuration centralisée repose sur `Settings` (`pydantic-settings`) dans `src/recherche_fichiers/config.py`. Les paramètres peuvent être surchargés via des **variables d'environnement** ou un **fichier `.env`** (les chaînes vides `""` sont ignorées pour conserver les valeurs par défaut).
 
-| Paramètre (`Settings`)   | Valeur par défaut                  | Description                                                              |
-| :----------------------- | :--------------------------------- | :----------------------------------------------------------------------- |
-| `project_root`           | 3 niveaux au-dessus de `config.py` | Racine du projet                                                         |
-| `data_dir`               | `<project_root>/data`              | Dossier de données                                                       |
-| `demo_dir`               | `<data_dir>/demo`                  | Dossier des fichiers de démonstration                                    |
-| `chroma_persist_path`    | `<data_dir>/chroma`                | Dossier de persistance ChromaDB                                          |
-| `chroma_collection_name` | `"documents"`                      | Nom de la collection ChromaDB                                            |
-| `ollama_url`             | `"http://localhost:11434"`         | URL du serveur Ollama par défaut (accepte `OLLAMA_URL` ou `OLLAMA_HOST`) |
-| `ollama_embedding_url`   | `None` (repli sur `ollama_url`)    | URL dédiée pour l'embedding (`OLLAMA_EMBEDDING_URL` ou `EMBEDDING_URL`)  |
-| `ollama_llm_url`         | `None` (repli sur `ollama_url`)    | URL dédiée pour le LLM (`OLLAMA_LLM_URL` ou `LLM_URL`)                   |
-| `ollama_timeout`         | `300.0`                            | Délai maximal d'attente HTTP Ollama (en secondes)                        |
-| `embedding_model`        | `"embeddinggemma"`                 | Modèle d'embeddings vectoriels                                           |
-| `embedding_dim`          | `768`                              | Dimension attendue des vecteurs                                          |
-| `llm_model`              | `"gemma2:2b"`                      | Modèle LLM pour reformulation, résumés et synthèse                       |
-| `vlm_model`              | `"qwen3-vl"`                       | Modèle vision configuré                                                  |
-| `top_k`                  | `5`                                | Nombre de résultats retournés par défaut                                 |
-| `similarity_threshold`   | `1.2`                              | Seuil de similarité configuré                                            |
-| `chunk_size`             | `500`                              | Taille maximale d'un chunk (en caractères)                               |
-| `chunk_overlap`          | `50`                               | Chevauchement entre deux chunks consécutifs                              |
+| Paramètre (`Settings`)   | Valeur par défaut                                                  | Description                                                                                   |
+| :----------------------- | :----------------------------------------------------------------- | :-------------------------------------------------------------------------------------------- |
+| `project_root`           | 3 niveaux au-dessus de `config.py`                                 | Racine du projet                                                                              |
+| `data_dir`               | `<project_root>/data`                                              | Dossier de données                                                                            |
+| `demo_dir`               | `<data_dir>/demo`                                                  | Dossier des fichiers de démonstration                                                         |
+| `chroma_persist_path`    | `<data_dir>/chroma`                                                | Dossier de persistance ChromaDB                                                               |
+| `chroma_collection_name` | `"documents"`                                                      | Nom de la collection ChromaDB                                                                 |
+| `ollama_url`             | `"http://localhost:11434"`                                         | URL du serveur Ollama par défaut (accepte `OLLAMA_URL` ou `OLLAMA_HOST`)                      |
+| `ollama_embedding_url`   | `None` (repli sur `ollama_url`)                                    | URL dédiée pour l'embedding (`OLLAMA_EMBEDDING_URL` ou `EMBEDDING_URL`)                       |
+| `ollama_llm_url`         | `None` (repli sur `ollama_url`)                                    | URL dédiée pour le LLM (`OLLAMA_LLM_URL` ou `LLM_URL`)                                        |
+| `ollama_timeout`         | `300.0`                                                            | Délai maximal d'attente HTTP Ollama (en secondes)                                             |
+| `embedding_model`        | `"embeddinggemma"`                                                 | Modèle d'embeddings vectoriels                                                                |
+| `embedding_dim`          | `768`                                                              | Dimension attendue des vecteurs                                                               |
+| `llm_model`              | `"gemma2:2b"`                                                      | Modèle LLM pour reformulation, résumés et synthèse                                            |
+| `vlm_model`              | `"qwen3-vl"`                                                       | Modèle vision configuré                                                                       |
+| `top_k`                  | `5`                                                                | Nombre de résultats retournés par défaut                                                      |
+| `similarity_threshold`   | `1.2`                                                              | Seuil de similarité configuré                                                                 |
+| `chunk_size`             | `500`                                                              | Taille maximale d'un chunk (en caractères)                                                    |
+| `chunk_overlap`          | `50`                                                               | Chevauchement entre deux chunks consécutifs                                                   |
 | `supported_formats`      | `{".txt", ".nb", ".md", ".pdf", ".docx", ".csv", ".xml", ".xlsx"}` | Extensions prises en charge par défaut ; personnalisable avec `SUPPORTED_FORMATS` dans `.env` |
 
 ---
@@ -379,7 +397,7 @@ Dans l'interface Gradio (`ui_gradio.py`), vous pouvez cocher les modes à compar
 
 ### Cas 2 : Requête sur un terme technique ou sigle précis (`"SQL"` ou `"TCP"`)
 
-- **Mode Lexical (BM25) :** Redoutablement précis. Les documents `bdd_sql.txt` ou `reseaux_tcp_ip.txt` remontent instantanément avec une certitude absolue.
+- **Mode Lexical (BM25) :** Redoutablement précis. Les documents `informatique/bdd_sql.txt` ou `informatique/reseaux_tcp_ip.md` remontent instantanément avec une certitude absolue.
 - **Mode Vectoriel (Sémantique) :** Peut diluer la recherche en assimilant un sigle très court à des notions informatiques génériques voisines.
 - **Mode Hybride (RRF) :** Empêche le "flou" sémantique d'éclipser les fichiers contenant le mot exact.
 

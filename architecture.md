@@ -61,12 +61,17 @@ src/
 │   │   ├── embedding.py     # Génération d'embeddings avec EmbeddingGemma
 │   │   ├── llm.py           # Inférence LLM (reformulation, synthèse, thèmes)
 │   │   └── vlm.py           # Modèle multimodal vision (Qwen3-VL, prévu pour évolution)
+│   ├── responsive_css.py    # Mise en page adaptative (mobile/PC) et styles
 │   ├── ui_gradio.py         # Point d'entrée Gradio (sélection multi-modes, tableaux, surlignage, descriptions LLM)
-│   └── config.py            # Centralisation des paramètres et constantes
+│   └── config.py            # Centralisation des paramètres, validation et création auto du .env
 └── shared/
     └── logging.py           # Configuration partagée des logs
 
-tests/                       # 117 tests automatiques
+scripts/
+├── build_exe.py             # Packaging Windows autonome (.exe) allégé via PyInstaller
+└── verify.py                # Validation pré-commit (compileall, Git, tests)
+
+tests/                       # 156 tests automatiques
 ├── test_ui_gradio.py        # Tests unitaires de l'interface Gradio et du surlignage
 ├── ollama/                  # Tests unitaires du client Ollama (base, embedding, llm, synthèse)
 ├── storage/                 # Tests unitaires de VectorStore et LexicalStore
@@ -75,14 +80,14 @@ tests/                       # 117 tests automatiques
 
 ### Détail des composants
 
-| Composant         | Fichier(s)                                    | Rôle                                                                                                                                                                                                                                                                                                                   |
-| :---------------- | :-------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Service**       | `core.py`, `utils.py`                         | Orchestre la recherche et l'indexation simultanée. Implémente le moteur unifié `search_mixed()` (vectoriel, lexical, hybride RRF), l'extraction multi-formats (`pdfplumber`, `python-docx`, `pandas`, `xml.etree.ElementTree`, `openpyxl`), le découpage en fragments (_chunks_), et la synthèse documentaire `synthesize()`. |
-| **Storage**       | `base.py`                                     | Encapsule les deux moteurs de stockage :<br>- **VectorStore** : persistance et recherche de similarité vectorielle via **ChromaDB**.<br>- **LexicalStore** : table `documents` et table virtuelle `chunks_fts` via **SQLite FTS5** avec calcul de score **BM25**. Les deux partagent strictement les mêmes `chunk_id`. |
-| **Ollama Client** | `base.py`, `embedding.py`, `llm.py`, `vlm.py` | Gère les requêtes asynchrones vers le serveur Ollama pour transformer les textes en vecteurs numériques (EmbeddingGemma) et exploiter le LLM pour des fonctionnalités cognitives (synthèse, reformulation, descriptions).                                                                                              |
-| **Interface**     | `ui_gradio.py`                                | Interface utilisateur web (Gradio) permettant de saisir une requête, de sélectionner un ou plusieurs modes de recherche, d'afficher les résultats avec surlignage des mots-clés et de générer des descriptions LLM.                                                                                                    |
-| **Configuration** | `config.py`                                   | Regroupe les paramètres globaux (adresses, modèles, seuils, chemins de persistance).                                                                                                                                                                                                                                   |
-| **Shared**        | `logging.py`                                  | Assure une traçabilité homogène dans toute l'application.                                                                                                                                                                                                                                                              |
+| Composant         | Fichier(s)                                    | Rôle                                                                                                                                                                                                                                                                                                                                                                                   |
+| :---------------- | :-------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Service**       | `core.py`, `utils.py`                         | Orchestre la recherche et l'indexation simultanée. Implémente le moteur unifié `search_mixed()` (vectoriel, lexical, hybride RRF), l'extraction multi-formats (`pdfplumber`, `python-docx`, `pandas`, `xml.etree.ElementTree`, `openpyxl`), le découpage en fragments (_chunks_), la gestion d'index (`clear_index()`, `rebuild_index()`), et la synthèse documentaire `synthesize()`. |
+| **Storage**       | `base.py`                                     | Encapsule les deux moteurs de stockage :<br>- **VectorStore** : persistance et recherche de similarité vectorielle via **ChromaDB**.<br>- **LexicalStore** : table `documents` et table virtuelle `chunks_fts` via **SQLite FTS5** avec calcul de score **BM25**. Les deux partagent strictement les mêmes `chunk_id`.                                                                 |
+| **Ollama Client** | `base.py`, `embedding.py`, `llm.py`, `vlm.py` | Gère les requêtes asynchrones vers le serveur Ollama pour transformer les textes en vecteurs numériques (EmbeddingGemma), vérifier la disponibilité (`is_server_running`) et exploiter le LLM pour des fonctionnalités cognitives (synthèse, reformulation, descriptions).                                                                                                             |
+| **Interface**     | `ui_gradio.py`, `responsive_css.py`           | Interface utilisateur web (Gradio) responsive permettant de saisir une requête (avec annulation), de filtrer par extension/dossier, de configurer `.env`, de reconstruire/supprimer la base et de vérifier la connexion Ollama.                                                                                                                                                        |
+| **Configuration** | `config.py`                                   | Regroupe les paramètres globaux (adresses, modèles, seuils, chemins de persistance) avec validation `pydantic-settings`, création automatique d'un `.env` par défaut et compatibilité exécutable (`sys.frozen`).                                                                                                                                                                       |
+| **Shared**        | `logging.py`                                  | Assure une traçabilité homogène dans toute l'application.                                                                                                                                                                                                                                                                                                                              |
 
 ---
 
@@ -120,14 +125,14 @@ Requête utilisateur (Gradio : query + modes sélectionnés)
 
 Chaque fragment documentaire extrait et indexé respecte la structure commune partagée entre les couches `service` et `storage` :
 
-| Champ         | Type  | Description                                                      |
-| :------------ | :---- | :--------------------------------------------------------------- |
-| `chunk_id`    | `str` | Identifiant unique du morceau (`{document_id}_{chunk_index}`)    |
-| `document_id` | `str` | Identifiant du document source (nom normalisé ou hash)           |
-| `content`     | `str` | Contenu textuel du fragment                                      |
-| `source_path` | `str` | Chemin d'accès vers le fichier source sur le disque              |
+| Champ         | Type  | Description                                                                           |
+| :------------ | :---- | :------------------------------------------------------------------------------------ |
+| `chunk_id`    | `str` | Identifiant unique du morceau (`{document_id}_{chunk_index}`)                         |
+| `document_id` | `str` | Identifiant du document source (nom normalisé ou hash)                                |
+| `content`     | `str` | Contenu textuel du fragment                                                           |
+| `source_path` | `str` | Chemin d'accès vers le fichier source sur le disque                                   |
 | `format`      | `str` | Extension du document source (`txt`, `nb`, `md`, `pdf`, `docx`, `csv`, `xml`, `xlsx`) |
-| `chunk_index` | `int` | Indice séquentiel du fragment dans le document d'origine         |
+| `chunk_index` | `int` | Indice séquentiel du fragment dans le document d'origine                              |
 
 ---
 
@@ -176,5 +181,5 @@ settings.supported_formats
 
 - 🟢 **Sprint 3 (Validé)** : Synthèse documentaire (`synthesize()`), interface comparative avec surlignage, descriptions LLM et 109 tests unitaires.
 - 🟢 **Sprint 4 (Validé)** : Robustesse face aux pannes Ollama/JSON/timeouts, configuration externalisée (`pydantic-settings` + `.env`), URLs dédiées Embedding/LLM et **117 tests automatiques**.
-- 🟡 **Sprint 5 (En cours)** : US 1.5.7 terminée (recherche dans les fichiers `.nb`, `.xml` et `.xlsx`) ; finitions du dataset `data/demo/`, filtrage par extension/dossier (bonus), préparation de la démonstration reproductible et revue de code croisée.
-- ⚪ **Évolutions futures** : Re-ranking par cross-encoder, filtres avancés par sous-dossier / extension, et multimodalité (Qwen3-VL).
+- 🟡 **Sprint 5 (En cours)** : Jeu de démo `data/demo/` finalisé (16 fichiers neutres, 2 par format), formats `.nb`/`.xml`/`.xlsx`, filtrage extension/dossier, interface responsive, gestion `.env` + reconstruction/suppression BDD dans l'UI, annulation en direct, ping Ollama au lancement, exécutable `.exe` autonome (`build_exe.py`), et **156 tests automatiques** (VLM, revue croisée et validation finale à terminer).
+- ⚪ **Évolutions futures** : Re-ranking par cross-encoder, multimodalité (Qwen3-VL sur images et PDF scannés) et découpage modulaire de `ui_gradio.py`.

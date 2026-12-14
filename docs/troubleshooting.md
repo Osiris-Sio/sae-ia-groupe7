@@ -103,12 +103,6 @@ Tous les tests doivent afficher `OK`.
     py -3.11 src/recherche_fichiers/ui_gradio.py
     ```
 
-    py -3.11 src/recherche_fichiers/ui_gradio.py
-
-    ```
-
-    ```
-
 ### Erreur : Mauvaise version de Python exécutée
 
 - **Cause :** Sur Windows, `python` pointe parfois sur une version globale non compatible (ex: Python 3.14 / MSYS2 / Windows Store).
@@ -131,7 +125,7 @@ Tous les tests doivent afficher `OK`.
 - **Symptôme :** ChromaDB rejette l'insertion ou la recherche avec un message du type `dimensionality does not match`.
 - **Explication :** `embeddinggemma` utilise des vecteurs de dimension 768. Si une ancienne base a été initialisée avec un autre modèle d'IA, un conflit de dimension se produit.
 - **Solution (Réinitialisation complète des index vectoriel et lexical) :**
-  Supprimez les bases existantes pour repartir sur une base propre :
+  Utilisez directement **Supprimer l'indexation** ou **Reconstruire la base de données** dans **Paramètres (.env) & Base de données** de l'interface web, ou supprimez manuellement les bases existantes :
   ```powershell
   # Supprimer l'ancienne base vectorielle et la base lexicale
   Remove-Item -Recurse -Force data/chroma -ErrorAction SilentlyContinue
@@ -195,6 +189,6 @@ py -3.11 tests/service/test_core.py
 py -3.11 tests/service/test_utils.py
 py -3.11 tests/service/test_search.py
 
-# 4. Lancer la totalité de la suite (92 tests)
+# 4. Lancer la totalité de la suite (156 tests)
 py -3.11 -m unittest discover tests
 ```

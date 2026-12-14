@@ -123,6 +123,11 @@ except ImportError:
         save_env_settings = None  # type: ignore[assignment]
 
 
+# =====================================================================
+# Configuration, Chemins & État Local de l'Index
+# =====================================================================
+
+
 def _data_directory() -> Path:
     """Retourne le répertoire local des données de l'application."""
     data_directory = (
@@ -230,6 +235,10 @@ def _default_llm_model() -> str:
     """Retourne `settings.llm_model` si disponible, sinon 'gemma2:2b'."""
     return settings.llm_model if settings is not None else "gemma2:2b"
 
+
+# =====================================================================
+# Formatage HTML, Surlignage & Descriptions LLM
+# =====================================================================
 
 MODE_MAPPING = {
     "Hybride (recommandé)": "hybrid",
@@ -476,6 +485,11 @@ def format_results_html(
     return "".join(output_parts)
 
 
+# =====================================================================
+# Recherche & Annulation (Callbacks Gradio)
+# =====================================================================
+
+
 async def rechercher(
     query: str,
     selected_modes: list[str] | None,
@@ -660,6 +674,11 @@ def cancel_search():
     )
 
 
+# =====================================================================
+# Paramètres (.env), Vérification Ollama & Base de Données
+# =====================================================================
+
+
 def _active_models_markdown(llm_model: str, embedding_model: str) -> str:
     """Formate le bandeau affichant les modèles actifs."""
     return (
@@ -729,7 +748,9 @@ def save_settings_ui(
         frozenset(updated.supported_formats),
     )
     if new_indexing_params != old_indexing_params:
-        note += " **Paramètres d'indexation modifiés : reconstruisez la base de données.**"
+        note += (
+            " **Paramètres d'indexation modifiés : reconstruisez la base de données.**"
+        )
     gr.Info("Paramètres enregistrés dans .env.")
 
     return (
@@ -758,9 +779,7 @@ async def check_ollama_servers_ui(timeout: float = 2.0) -> None:
         *(is_server_running(host=url, timeout=timeout) for _, url in targets)
     )
     unreachable = [
-        f"{role} ({url})"
-        for (role, url), is_ok in zip(targets, statuses)
-        if not is_ok
+        f"{role} ({url})" for (role, url), is_ok in zip(targets, statuses) if not is_ok
     ]
     if unreachable:
         gr.Warning(
@@ -909,6 +928,11 @@ def delete_database_ui():
     )
 
 
+# =====================================================================
+# Construction de l'Interface Web Gradio
+# =====================================================================
+
+
 def create_interface(startup_warning: str | None = None) -> gr.Blocks:
     """Construit et configure l'interface Gradio."""
     llm_model = _default_llm_model()
@@ -961,7 +985,11 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
                     open_directory_button = gr.Button("Ouvrir un dossier")
                     selected_directory_label = gr.Textbox(
                         value=selected_directory
-                        or ("Tous les dossiers indexés" if has_database else "Aucun dossier indexé"),
+                        or (
+                            "Tous les dossiers indexés"
+                            if has_database
+                            else "Aucun dossier indexé"
+                        ),
                         label="Dossier de départ",
                         lines=2,
                         interactive=False,
@@ -1225,6 +1253,11 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
         )
         demo.load(fn=check_ollama_servers_ui, show_progress="hidden")
     return demo
+
+
+# =====================================================================
+# Sélection de Dossier, Indexation & Modales
+# =====================================================================
 
 
 async def index_selected_folder(folder_path: str | None):
@@ -1512,6 +1545,11 @@ async def choose_initial_directory():
 
 def cancel_indexing():
     return "Indexation annulée.", gr.update(visible=False)
+
+
+# =====================================================================
+# Point d'Entrée & Lancement
+# =====================================================================
 
 
 def __getattr__(name: str):

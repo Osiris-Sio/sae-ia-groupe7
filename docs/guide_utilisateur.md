@@ -10,18 +10,19 @@ Conservez le fichier `.exe` au même endroit que les fichiers du programme et le
 
 Pour démarrer :
 
-1. Ouvrez le dossier de l'application.
-2. Double-cliquez sur le fichier `.exe`.
-3. Attendez l'ouverture de la fenêtre de l'application.
+1. Ouvrez le dossier de l'application (`dist/RechercheFichiers/`).
+2. Double-cliquez sur `RechercheFichiers.exe`.
+3. Au premier lancement, un fichier `.env` avec les réglages locaux par défaut est créé automatiquement s'il est absent, et le navigateur s'ouvre sur l'interface.
+4. Si un serveur Ollama configuré n'est pas joignable, une alerte s'affiche en haut de l'écran.
 
 ## 2. Préparer les documents
 
-Au premier lancement, l'application demande de choisir un dossier.
+L'interface complète reste toujours accessible. Si aucun document n'est encore indexé, **Dossier de départ** affiche **Aucun dossier indexé** :
 
 1. Cliquez sur **Ouvrir un dossier**.
 2. Sélectionnez le dossier qui contient vos documents.
 3. Répondez **Oui** lorsque l'application demande si elle doit indexer le dossier.
-4. Attendez la fin de la préparation.
+4. Attendez la fin de la préparation (une fenêtre bloquante affiche le temps écoulé. Vous pouvez cliquer sur **Annuler** à tout moment). Une notification indique le nombre de fragments ajoutés et la durée en secondes.
 
 Les formats suivants peuvent être utilisés :
 
@@ -43,7 +44,7 @@ Les fichiers doivent être lisibles. Un fichier vide, corrompu ou protégé peut
    - **Hybride** : conseillé pour une recherche générale.
    - **Vectoriel** : conseillé pour une question formulée avec des synonymes.
    - **Lexical** : conseillé pour un mot, un sigle ou un terme exact.
-3. Cliquez sur **Rechercher**.
+3. Cliquez sur **Rechercher**. Pendant le traitement, un bouton **Annuler** apparaît pour interrompre la recherche à tout moment.
 
 Vous pouvez sélectionner plusieurs modes pour comparer les résultats.
 
@@ -102,25 +103,23 @@ Vous pouvez modifier :
 - la taille des passages ;
 - les formats pris en compte.
 
-Cliquez sur **Enregistrer dans .env** pour conserver les changements.
+Cliquez sur **Enregistrer dans .env** pour conserver les changements (ou sur **Réinitialiser par défaut** pour revenir aux valeurs locales d'origine). Les serveurs Ollama configurés sont aussitôt vérifiés.
 
-Après une modification du modèle utilisé pour la recherche par sens, il peut être nécessaire de reconstruire la base de données.
+Après une modification de `EMBEDDING_MODEL`, `EMBEDDING_DIM`, `CHUNK_SIZE`, `CHUNK_OVERLAP` ou `SUPPORTED_FORMATS`, l'application affiche un avertissement rappelant de reconstruire la base de données.
 
-## 7. Reconstruire la base de données
+## 7. Reconstruire ou supprimer la base de données
 
 Cette action peut être utile après :
 
-- un changement de modèle ;
+- un changement de modèle ou de découpage (`CHUNK_SIZE` / `CHUNK_OVERLAP`) ;
+- un changement de formats pris en charge (`SUPPORTED_FORMATS`) ;
 - une modification importante des documents ;
-- une erreur de préparation ;
-- une base de données devenue incohérente.
+- une erreur de préparation ou une base devenue incohérente.
 
 Dans **Paramètres (.env) & Base de données** :
 
-1. Cliquez sur **Reconstruire la base de données**.
-2. Attendez la fin de la préparation.
-
-La reconstruction supprime les anciens résultats préparés, puis réindexe le dossier actif.
+- **Reconstruire la base de données** : vide puis réindexe le dossier actif sous fenêtre bloquante (chronomètre en direct et bouton **Annuler**).
+- **Supprimer l'indexation** : affiche une fenêtre de confirmation (**Confirmer** / **Annuler**) puis vide complètement la base et réinitialise **Dossier de départ** à **Aucun dossier indexé** sans quitter la page.
 
 ## 8. Problèmes fréquents
 
