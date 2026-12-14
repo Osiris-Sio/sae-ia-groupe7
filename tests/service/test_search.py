@@ -514,6 +514,27 @@ class SearchIntegrationTests(unittest.IsolatedAsyncioTestCase):
             for k, v in snapshot.items():
                 setattr(settings, k, v)
 
+    def test_ensure_default_env_file_creates_local_defaults_without_overwriting(self):
+        """Vérifie la création automatique d'un `.env` local par défaut s'il est absent."""
+        from recherche_fichiers.config import Settings, ensure_default_env_file
+
+        env_file = Path(self.temp_dir.name) / ".env"
+        self.assertFalse(env_file.exists())
+
+        created = ensure_default_env_file(env_file)
+        self.assertEqual(created, env_file)
+        self.assertTrue(env_file.exists())
+
+        loaded = Settings(_env_file=env_file)
+        self.assertEqual(loaded.ollama_url, "http://localhost:11434")
+        self.assertEqual(loaded.embedding_model, "embeddinggemma")
+        self.assertEqual(loaded.llm_model, "gemma2:2b")
+
+        # Un fichier `.env` déjà existant ne doit pas être écrasé
+        env_file.write_text("LLM_MODEL=custom-local\n", encoding="utf-8")
+        ensure_default_env_file(env_file)
+        self.assertEqual(env_file.read_text(encoding="utf-8"), "LLM_MODEL=custom-local\n")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,7 +9,9 @@ variables d'environnement ou un fichier `.env`.
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
+import sys
 from typing import Annotated, Any
 
 from pydantic import (
@@ -21,12 +23,78 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-# Racine du dépôt (trois niveaux au-dessus de ce fichier)
-_DEFAULT_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+# Racine du dépôt (gère aussi l'exécution packagée en .exe PyInstaller)
+if getattr(sys, "frozen", False):  # True uniquement lorsque l'app tourne en .exe (PyInstaller)
+    _exe_dir = Path(sys.executable).resolve().parent
+    _cwd = Path.cwd()
+    _DEFAULT_PROJECT_ROOT = (
+        _cwd if ((_cwd / ".env").exists() or (_cwd / "data").is_dir()) else _exe_dir
+    )
+else:
+    _DEFAULT_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 _ENV_FILE = _DEFAULT_PROJECT_ROOT / ".env"
 DEFAULT_SUPPORTED_FORMATS: frozenset[str] = frozenset(
     {".txt", ".md", ".pdf", ".docx", ".csv", ".nb", ".xml", ".xlsx"}
 )
+DEFAULT_ENV_CONTENT = """# Chemins du projet & stockage (laisser vide pour utiliser les valeurs par défaut)
+PROJECT_ROOT=
+DATA_DIR=
+DEMO_DIR=
+CHROMA_PERSIST_PATH=
+CHROMA_COLLECTION_NAME=documents
+
+# Serveur Ollama
+OLLAMA_URL=http://localhost:11434
+OLLAMA_EMBEDDING_URL=
+OLLAMA_LLM_URL=
+OLLAMA_TIMEOUT=300.0
+
+# Modèles d'Intelligence Artificielle
+EMBEDDING_MODEL=embeddinggemma
+EMBEDDING_DIM=768
+LLM_MODEL=gemma2:2b
+VLM_MODEL=qwen3-vl
+
+# Paramètres de recherche
+TOP_K=5
+SIMILARITY_THRESHOLD=1.2
+
+# Paramètres de découpage (chunking) & formats
+CHUNK_SIZE=500
+CHUNK_OVERLAP=50
+SUPPORTED_FORMATS=[".txt", ".nb", ".md", ".pdf", ".docx", ".csv", ".xml", ".xlsx"]
+"""
+
+logger = logging.getLogger(__name__)
+
+
+def _read_default_env_template(target_path: Path) -> str:
+    """Lit `.env.example` s'il est présent à côté du projet, sinon utilise le modèle intégré."""
+    example_path = target_path.parent / ".env.example"
+    if example_path.exists():
+        content = example_path.read_text(encoding="utf-8")
+        return content if content.endswith("\n") else f"{content}\n"
+    return DEFAULT_ENV_CONTENT
+
+
+def ensure_default_env_file(env_path: Path | None = None) -> Path:
+    """Crée un fichier `.env` local par défaut s'il n'existe pas encore."""
+    target_path = Path(env_path) if env_path is not None else _ENV_FILE
+    if target_path.exists():
+        return target_path
+    try:
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        target_path.write_text(
+            _read_default_env_template(target_path), encoding="utf-8"
+        )
+    except OSError as exc:
+        logger.warning("Impossible de créer %s par défaut : %s", target_path, exc)
+    return target_path
+
+
+# À l'exécution normale (Python ou .exe), crée le `.env` local par défaut s'il est absent
+if "unittest" not in sys.modules and "pytest" not in sys.modules:
+    ensure_default_env_file(_ENV_FILE)
 
 
 class Settings(BaseSettings):
@@ -217,12 +285,7 @@ def save_env_settings(
     if target_path.exists():
         lines = target_path.read_text(encoding="utf-8").splitlines()
     else:
-        example_path = target_path.parent / ".env.example"
-        lines = (
-            example_path.read_text(encoding="utf-8").splitlines()
-            if example_path.exists()
-            else []
-        )
+        lines = _read_default_env_template(target_path).splitlines()
 
     written_keys: set[str] = set()
     new_lines: list[str] = []

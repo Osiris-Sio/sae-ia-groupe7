@@ -1292,5 +1292,6 @@ if __name__ == "__main__":
     except Exception as exc:
         startup_warning = f"Pré-chargement des bases impossible : {exc}"
         print(f"[AVERTISSEMENT] {startup_warning}", flush=True)
+    is_frozen = getattr(sys, "frozen", False)
     app = create_interface(startup_warning=startup_warning)
-    app.queue().launch(debug=True, css=RESPONSIVE_CSS)
+    app.queue().launch(debug=not is_frozen, inbrowser=is_frozen, css=RESPONSIVE_CSS)
