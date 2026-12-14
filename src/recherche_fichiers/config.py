@@ -92,8 +92,11 @@ def ensure_default_env_file(env_path: Path | None = None) -> Path:
     return target_path
 
 
+# Isole les tests unitaires/d'intégration du .env local pour qu'ils restent déterministes
+_RUNNING_TESTS = "unittest" in sys.modules or "pytest" in sys.modules
+
 # À l'exécution normale (Python ou .exe), crée le `.env` local par défaut s'il est absent
-if "unittest" not in sys.modules and "pytest" not in sys.modules:
+if not _RUNNING_TESTS:
     ensure_default_env_file(_ENV_FILE)
 
 
@@ -233,7 +236,7 @@ class Settings(BaseSettings):
 
 
 try:
-    settings = Settings()
+    settings = Settings(_env_file=None) if _RUNNING_TESTS else Settings()
 except ValidationError as exc:
     raise ValueError(
         "Configuration invalide (vérifiez votre fichier .env ou vos variables d'environnement) :\n"
