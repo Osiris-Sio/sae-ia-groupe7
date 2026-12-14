@@ -20,22 +20,23 @@ RESPONSIVE_CSS = """
 }
 #indexing-modal {
     position: fixed !important;
-    top: 50% !important;
-    left: 50% !important;
+    inset: 0 !important;
     z-index: 10000 !important;
-    transform: translate(-50%, -50%);
     box-sizing: border-box;
-    width: min(calc(100vw - 2rem), 28rem) !important;
-    height: auto !important;
-    min-height: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    min-height: 100vh !important;
     align-items: center;
     justify-content: center;
-    overflow: visible !important;
-    padding: 0 !important;
-    background: transparent !important;
+    overflow: hidden !important;
+    padding: 1rem !important;
+    background: rgba(0, 0, 0, 0.55) !important;
+    backdrop-filter: blur(2px);
+    pointer-events: auto;
 }
 #indexing-modal .indexing-modal-card {
-    width: 100%;
+    width: min(calc(100vw - 2rem), 28rem) !important;
+    max-width: 100%;
     height: auto !important;
     min-height: 0 !important;
     flex: 0 0 auto !important;

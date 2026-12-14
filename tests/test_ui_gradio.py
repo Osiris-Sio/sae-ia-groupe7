@@ -384,7 +384,7 @@ class GradioSearchTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(len(cancel_events), 1)
-        self.assertEqual(len(cancel_events[0]["cancels"]), 2)
+        self.assertEqual(len(cancel_events[0]["cancels"]), 3)
         self.assertFalse(modal["props"]["visible"])
 
     async def test_initial_indexing_displays_selected_directory(self):
@@ -812,8 +812,55 @@ class GradioSearchTests(unittest.IsolatedAsyncioTestCase):
 
         mock_rebuild.assert_awaited_once()
         mock_info.assert_called_once()
+        self.assertTrue(updates[0][4]["visible"])
+        self.assertFalse(updates[0][3]["interactive"])
         self.assertIn("Base reconstruite : 4 fragment(s)", updates[-1][0])
         self.assertTrue(updates[-1][3]["interactive"])
+        self.assertFalse(updates[-1][4]["visible"])
+
+    @patch("recherche_fichiers.ui_gradio.gr.Info")
+    def test_save_settings_ui_warns_rebuild_for_chunking_and_formats(self, _mock_info):
+        """Vérifie l'avertissement de reconstruction pour chunk_size, chunk_overlap et supported_formats."""
+        from recherche_fichiers.config import Settings
+
+        base = Settings(_env_file=None)
+
+        def fake_save(updates):
+            data = {f: getattr(base, f) for f in Settings.model_fields}
+            data.update(updates)
+            return Settings.model_validate(data)
+
+        with (
+            patch.object(ui_gradio, "settings", base),
+            patch.object(ui_gradio, "save_env_settings", side_effect=fake_save),
+        ):
+            note_top_k, _, _ = ui_gradio.save_settings_ui(
+                base.ollama_url, "", "", base.embedding_model, base.embedding_dim,
+                base.llm_model, base.top_k + 1, base.chunk_size, base.chunk_overlap,
+                base.ollama_timeout, ", ".join(sorted(base.supported_formats)),
+            )
+            self.assertNotIn("reconstruisez la base de données", note_top_k)
+
+            note_chunk, _, _ = ui_gradio.save_settings_ui(
+                base.ollama_url, "", "", base.embedding_model, base.embedding_dim,
+                base.llm_model, base.top_k, base.chunk_size + 100, base.chunk_overlap,
+                base.ollama_timeout, ", ".join(sorted(base.supported_formats)),
+            )
+            self.assertIn("reconstruisez la base de données", note_chunk)
+
+            note_overlap, _, _ = ui_gradio.save_settings_ui(
+                base.ollama_url, "", "", base.embedding_model, base.embedding_dim,
+                base.llm_model, base.top_k, base.chunk_size, base.chunk_overlap + 10,
+                base.ollama_timeout, ", ".join(sorted(base.supported_formats)),
+            )
+            self.assertIn("reconstruisez la base de données", note_overlap)
+
+            note_fmt, _, _ = ui_gradio.save_settings_ui(
+                base.ollama_url, "", "", base.embedding_model, base.embedding_dim,
+                base.llm_model, base.top_k, base.chunk_size, base.chunk_overlap,
+                base.ollama_timeout, ".txt, .md",
+            )
+            self.assertIn("reconstruisez la base de données", note_fmt)
 
     @patch("recherche_fichiers.ui_gradio.gr.Info")
     def test_reset_settings_ui_restores_defaults(self, mock_info):

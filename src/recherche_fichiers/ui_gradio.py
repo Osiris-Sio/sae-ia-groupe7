@@ -641,7 +641,13 @@ def save_settings_ui(
         gr.Warning(message)
         return message, gr.update(), gr.update()
 
-    old_embedding = (settings.embedding_model, settings.embedding_dim)
+    old_indexing_params = (
+        settings.embedding_model,
+        settings.embedding_dim,
+        settings.chunk_size,
+        settings.chunk_overlap,
+        frozenset(settings.supported_formats),
+    )
     updates = {
         "ollama_url": ollama_url,
         "ollama_embedding_url": ollama_embedding_url,
@@ -668,8 +674,15 @@ def save_settings_ui(
     sorted_formats = sorted(SUPPORTED_FORMATS)
 
     note = "Paramètres enregistrés dans `.env` et appliqués immédiatement."
-    if (updated.embedding_model, updated.embedding_dim) != old_embedding:
-        note += " **Modèle d'embedding modifié : reconstruisez la base de données.**"
+    new_indexing_params = (
+        updated.embedding_model,
+        updated.embedding_dim,
+        updated.chunk_size,
+        updated.chunk_overlap,
+        frozenset(updated.supported_formats),
+    )
+    if new_indexing_params != old_indexing_params:
+        note += " **Paramètres d'indexation modifiés : reconstruisez la base de données.**"
     gr.Info("Paramètres enregistrés dans .env.")
 
     return (
@@ -745,8 +758,15 @@ async def rebuild_database_ui(current_directory: str | None):
     if not directory.is_dir():
         message = f"Dossier introuvable : {target_dir}"
         gr.Warning(message)
-        yield f"**Erreur :** {escape(message)}", gr.update(), gr.update(), gr.update(
-            interactive=True
+        yield (
+            f"**Erreur :** {escape(message)}",
+            gr.update(),
+            gr.update(),
+            gr.update(interactive=True),
+            gr.update(visible=False),
+            gr.update(),
+            "Indexation des fichiers en cours...",
+            gr.update(visible=True),
         )
         return
 
@@ -755,23 +775,64 @@ async def rebuild_database_ui(current_directory: str | None):
         gr.update(),
         gr.update(),
         gr.update(interactive=False),
+        gr.update(visible=True),
+        "Reconstruction de la base : 0 s",
+        "Reconstruction de la base de données en cours...",
+        gr.update(visible=True),
     )
     start_time = time.perf_counter()
+    rebuild_task = asyncio.create_task(rebuild_index(directory))
     try:
-        indexed_chunks = await rebuild_index(directory)
+        while not rebuild_task.done():
+            await asyncio.wait((rebuild_task,), timeout=1.0)
+            if not rebuild_task.done():
+                elapsed_seconds = time.perf_counter() - start_time
+                yield (
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(interactive=False),
+                    gr.update(visible=True),
+                    f"Reconstruction de la base : {elapsed_seconds:.0f} s",
+                    gr.update(),
+                    gr.update(visible=True),
+                )
+        indexed_chunks = await rebuild_task
         if indexed_chunks == 0:
             raise IndexingError(_NO_INDEXED_FILES_MESSAGE)
         saved_dir = _save_selected_directory(directory)
         elapsed = time.perf_counter() - start_time
         status = f"Base reconstruite : {indexed_chunks} fragment(s) indexé(s) en {elapsed:.2f} s."
         gr.Info(status)
-        yield status, saved_dir, saved_dir, gr.update(interactive=True)
+        yield (
+            status,
+            saved_dir,
+            saved_dir,
+            gr.update(interactive=True),
+            gr.update(visible=False),
+            f"Temps de reconstruction : {elapsed:.2f} s",
+            "Indexation des fichiers en cours...",
+            gr.update(visible=True),
+        )
     except Exception as exc:
+        elapsed = time.perf_counter() - start_time
         message = f"Échec de la reconstruction : {exc}"
         gr.Warning(message)
-        yield f"**Erreur :** {escape(message)}", gr.update(), gr.update(), gr.update(
-            interactive=True
+        yield (
+            f"**Erreur :** {escape(message)}",
+            gr.update(),
+            gr.update(),
+            gr.update(interactive=True),
+            gr.update(visible=True),
+            f"Temps écoulé : {elapsed:.2f} s",
+            _indexing_error_message(exc),
+            gr.update(visible=False),
         )
+    finally:
+        if not rebuild_task.done():
+            # L'annulation du callback Gradio doit arrêter la tâche de reconstruction aussi.
+            rebuild_task.cancel()
+            await asyncio.gather(rebuild_task, return_exceptions=True)
 
 
 def create_interface(startup_warning: str | None = None) -> gr.Blocks:
@@ -929,17 +990,6 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
                     fn=check_ollama_servers_ui,
                     show_progress="hidden",
                 )
-                rebuild_db_button.click(
-                    fn=rebuild_database_ui,
-                    inputs=[directory_state],
-                    outputs=[
-                        rebuild_status,
-                        directory_state,
-                        selected_directory_label,
-                        rebuild_db_button,
-                    ],
-                    show_progress="hidden",
-                )
 
             with gr.Row(elem_classes=["search-layout"]):
                 with gr.Column(scale=2, elem_classes=["search-query"]):
@@ -1022,10 +1072,29 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
             ],
             show_progress="hidden",
         )
+        rebuild_db_event = rebuild_db_button.click(
+            fn=rebuild_database_ui,
+            inputs=[directory_state],
+            outputs=[
+                rebuild_status,
+                directory_state,
+                selected_directory_label,
+                rebuild_db_button,
+                indexing_modal,
+                indexing_elapsed,
+                indexing_title,
+                indexing_spinner,
+            ],
+            show_progress="hidden",
+        )
         cancel_indexing_button.click(
             fn=cancel_indexing,
             outputs=[setup_status, indexing_modal],
-            cancels=[search_directory_event, setup_directory_event],
+            cancels=[search_directory_event, setup_directory_event, rebuild_db_event],
+            show_progress="hidden",
+        ).then(
+            fn=lambda: gr.update(interactive=True),
+            outputs=[rebuild_db_button],
             show_progress="hidden",
         )
         demo.load(fn=check_ollama_servers_ui, show_progress="hidden")
