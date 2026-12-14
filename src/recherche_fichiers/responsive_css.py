@@ -18,7 +18,8 @@ RESPONSIVE_CSS = """
 .results-output .results-table {
     overflow-wrap: anywhere;
 }
-#indexing-modal {
+#indexing-modal,
+#confirm-delete-modal {
     position: fixed !important;
     inset: 0 !important;
     z-index: 10000 !important;
@@ -34,7 +35,8 @@ RESPONSIVE_CSS = """
     backdrop-filter: blur(2px);
     pointer-events: auto;
 }
-#indexing-modal .indexing-modal-card {
+#indexing-modal .indexing-modal-card,
+#confirm-delete-modal .indexing-modal-card {
     width: min(calc(100vw - 2rem), 28rem) !important;
     max-width: 100%;
     height: auto !important;
@@ -55,10 +57,12 @@ RESPONSIVE_CSS = """
     overflow-wrap: anywhere;
 }
 #indexing-modal .indexing-title p,
-#indexing-modal .indexing-elapsed p {
+#indexing-modal .indexing-elapsed p,
+#confirm-delete-modal .indexing-title p {
     margin: 0;
 }
-#indexing-modal .indexing-title p {
+#indexing-modal .indexing-title p,
+#confirm-delete-modal .indexing-title p {
     text-align: center;
 }
 .indexing-spinner {

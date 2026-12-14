@@ -154,14 +154,19 @@ async def index_directory_exclusive(path: str | Path) -> int:
     return indexed_chunks
 
 
+def clear_index() -> None:
+    """Vide complètement les bases vectorielle et lexicale."""
+    _get_vector_store().clear()
+    _get_lexical_store().clear()
+
+
 async def rebuild_index(path: str | Path) -> int:
     """Vide complètement les bases vectorielle et lexicale puis réindexe un dossier."""
     directory = Path(path).expanduser().resolve()
     if not directory.is_dir():
         raise NotADirectoryError(f"Le chemin '{path}' n'est pas un répertoire valide.")
 
-    _get_vector_store().clear()
-    _get_lexical_store().clear()
+    clear_index()
     return await index_directory(directory)
 
 

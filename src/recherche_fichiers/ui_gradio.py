@@ -17,6 +17,7 @@ import logging
 import os
 from pathlib import Path
 import re
+import sqlite3
 import sys
 import time
 
@@ -54,6 +55,7 @@ try:
     from recherche_fichiers.service import core as core_service
     from recherche_fichiers.service.core import (
         SUPPORTED_FORMATS,
+        clear_index,
         get_indexed_directory,
         index_directory_exclusive,
         rebuild_index,
@@ -64,6 +66,7 @@ except ImportError:
     from service import core as core_service
     from service.core import (
         SUPPORTED_FORMATS,
+        clear_index,
         get_indexed_directory,
         index_directory_exclusive,
         rebuild_index,
@@ -177,10 +180,40 @@ def _save_selected_directory(directory: str | Path) -> str:
     return str(resolved_directory)
 
 
+def _clear_selected_directory() -> None:
+    """Supprime la mémorisation locale du dernier dossier sélectionné."""
+    for candidate in (
+        _selected_directory_file(),
+        _data_directory() / ".selected_directory",
+    ):
+        try:
+            candidate.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def _directory_reset_if_empty():
+    """Efface le dossier mémorisé si la BDD est vide et retourne les mises à jour UI."""
+    if _database_available():
+        return gr.update(), gr.update()
+    _clear_selected_directory()
+    return None, "Aucun dossier indexé"
+
+
 def _database_available() -> bool:
-    return (_data_directory() / "lexical.db").is_file() and (
-        _chroma_persist_directory() / "chroma.sqlite3"
-    ).is_file()
+    lexical_db = _data_directory() / "lexical.db"
+    chroma_db = _chroma_persist_directory() / "chroma.sqlite3"
+    if not (lexical_db.is_file() and chroma_db.is_file()):
+        return False
+
+    conn = sqlite3.connect(lexical_db)
+    try:
+        row = conn.execute("SELECT 1 FROM documents LIMIT 1").fetchone()
+        return row is not None
+    except sqlite3.Error:
+        return False
+    finally:
+        conn.close()
 
 
 def _default_top_k() -> int:
@@ -832,10 +865,11 @@ async def rebuild_database_ui(current_directory: str | None):
         elapsed = time.perf_counter() - start_time
         message = f"Échec de la reconstruction : {exc}"
         gr.Warning(message)
+        dir_state_update, dir_label_update = _directory_reset_if_empty()
         yield (
             f"**Erreur :** {escape(message)}",
-            gr.update(),
-            gr.update(),
+            dir_state_update,
+            dir_label_update,
             gr.update(interactive=True),
             gr.update(visible=True),
             f"Temps écoulé : {elapsed:.2f} s",
@@ -849,16 +883,46 @@ async def rebuild_database_ui(current_directory: str | None):
             await asyncio.gather(rebuild_task, return_exceptions=True)
 
 
+def delete_database_ui():
+    """Vide complètement les bases vectorielle et lexicale sans quitter l'interface."""
+    try:
+        clear_index()
+        _clear_selected_directory()
+    except Exception as exc:
+        message = f"Échec de la suppression : {exc}"
+        gr.Warning(message)
+        return (
+            gr.update(),
+            gr.update(),
+            gr.update(),
+            f"**Erreur :** {escape(message)}",
+            gr.update(visible=False),
+        )
+
+    gr.Info("Indexation supprimée.")
+    return (
+        None,
+        "Aucun dossier indexé",
+        "",
+        "Indexation supprimée.",
+        gr.update(visible=False),
+    )
+
+
 def create_interface(startup_warning: str | None = None) -> gr.Blocks:
     """Construit et configure l'interface Gradio."""
     llm_model = _default_llm_model()
     embedding_model = _default_embedding_model()
     has_database = _database_available()
-    selected_directory = _load_selected_directory()
-    if selected_directory is None and has_database:
-        indexed_directory = get_indexed_directory()
-        if indexed_directory is not None:
-            selected_directory = _save_selected_directory(indexed_directory)
+    if has_database:
+        selected_directory = _load_selected_directory()
+        if selected_directory is None:
+            indexed_directory = get_indexed_directory()
+            if indexed_directory is not None:
+                selected_directory = _save_selected_directory(indexed_directory)
+    else:
+        selected_directory = None
+        _clear_selected_directory()
 
     print(
         f"\n======================================================\n"
@@ -873,7 +937,7 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
         if startup_warning:
             gr.Markdown(f"> **Avertissement :** {startup_warning}")
         setup_status = gr.Markdown()
-        with gr.Column(visible=not has_database) as setup_panel:
+        with gr.Column(visible=False) as setup_panel:
             gr.Markdown(
                 "Aucun index de recherche n'est disponible ou il est incomplet. "
                 "Sélectionnez un dossier pour créer l'index. Seuls les formats "
@@ -881,7 +945,7 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
             )
             setup_directory_button = gr.Button("Ouvrir un dossier", variant="primary")
 
-        with gr.Column(visible=has_database) as search_panel:
+        with gr.Column(visible=True) as search_panel:
             models_banner = gr.Markdown(
                 _active_models_markdown(llm_model, embedding_model)
             )
@@ -896,7 +960,8 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
                 with gr.Column():
                     open_directory_button = gr.Button("Ouvrir un dossier")
                     selected_directory_label = gr.Textbox(
-                        value=selected_directory or "Tous les dossiers indexés",
+                        value=selected_directory
+                        or ("Tous les dossiers indexés" if has_database else "Aucun dossier indexé"),
                         label="Dossier de départ",
                         lines=2,
                         interactive=False,
@@ -905,10 +970,13 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
             directory_state = gr.State(selected_directory)
 
             with gr.Accordion("Paramètres (.env) & Base de données", open=False):
-                gr.Markdown("### Reconstruction de la base de données")
+                gr.Markdown("### Base de données")
                 with gr.Row():
                     rebuild_db_button = gr.Button(
                         "Reconstruire la base de données", variant="secondary"
+                    )
+                    delete_db_button = gr.Button(
+                        "Supprimer l'indexation", variant="stop"
                     )
                 rebuild_status = gr.Markdown()
 
@@ -1069,6 +1137,19 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
                 )
                 cancel_indexing_button = gr.Button("Annuler", variant="stop")
 
+        with gr.Column(
+            visible=False, elem_id="confirm-delete-modal"
+        ) as confirm_delete_modal:
+            with gr.Column(elem_classes=["indexing-modal-card"]):
+                gr.Markdown(
+                    "**Supprimer l'indexation ?**\n\n"
+                    "Cette action videra définitivement la base vectorielle et la base lexicale.",
+                    elem_classes=["indexing-title"],
+                )
+                with gr.Row():
+                    confirm_delete_button = gr.Button("Confirmer", variant="stop")
+                    cancel_delete_button = gr.Button("Annuler", variant="secondary")
+
         search_directory_event = open_directory_button.click(
             fn=choose_search_directory,
             outputs=[
@@ -1119,6 +1200,27 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
         ).then(
             fn=lambda: gr.update(interactive=True),
             outputs=[rebuild_db_button],
+            show_progress="hidden",
+        )
+        delete_db_button.click(
+            fn=lambda: gr.update(visible=True),
+            outputs=[confirm_delete_modal],
+            show_progress="hidden",
+        )
+        cancel_delete_button.click(
+            fn=lambda: gr.update(visible=False),
+            outputs=[confirm_delete_modal],
+            show_progress="hidden",
+        )
+        confirm_delete_button.click(
+            fn=delete_database_ui,
+            outputs=[
+                directory_state,
+                selected_directory_label,
+                results_output,
+                rebuild_status,
+                confirm_delete_modal,
+            ],
             show_progress="hidden",
         )
         demo.load(fn=check_ollama_servers_ui, show_progress="hidden")
@@ -1289,9 +1391,10 @@ async def choose_search_directory():
         selected_directory, directory_label = await indexing_task
     except Exception as exc:
         elapsed_seconds = time.perf_counter() - start_time
+        dir_state_update, dir_label_update = _directory_reset_if_empty()
         yield (
-            gr.update(),
-            gr.update(),
+            dir_state_update,
+            dir_label_update,
             gr.update(visible=True),
             f"Temps écoulé : {elapsed_seconds:.2f} s",
             _indexing_error_message(exc),

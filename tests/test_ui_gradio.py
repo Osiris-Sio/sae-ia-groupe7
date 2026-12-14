@@ -946,6 +946,126 @@ class GradioSearchTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("7 fragment(s) indexé(s)", notif)
         self.assertRegex(notif, r"en \d+\.\d{2} s\.")
 
+    @patch("recherche_fichiers.ui_gradio.gr.Info")
+    def test_delete_database_ui_clears_index_without_leaving_page(self, mock_info):
+        """Vérifie que delete_database_ui() vide l'index et efface le chemin tout en restant sur la page."""
+        with (
+            patch.object(ui_gradio, "clear_index") as mock_clear,
+            patch.object(ui_gradio, "_clear_selected_directory") as mock_clear_dir,
+        ):
+            res = ui_gradio.delete_database_ui()
+
+        mock_clear.assert_called_once()
+        mock_clear_dir.assert_called_once()
+        mock_info.assert_called_once_with("Indexation supprimée.")
+        self.assertIsNone(res[0])
+        self.assertEqual(res[1], "Aucun dossier indexé")
+        self.assertEqual(res[2], "")
+        self.assertEqual(res[3], "Indexation supprimée.")
+        self.assertFalse(res[4]["visible"])
+
+    async def test_search_directory_clears_path_when_empty_index_leaves_db_empty(self):
+        """Vérifie que le chemin affiché est effacé si l'indexation échoue avec une BDD vide."""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with (
+                patch.object(
+                    ui_gradio.asyncio,
+                    "to_thread",
+                    new_callable=AsyncMock,
+                    return_value=(temp_dir, True),
+                ),
+                patch.object(
+                    ui_gradio,
+                    "index_directory_exclusive",
+                    new_callable=AsyncMock,
+                    return_value=0,
+                ),
+                patch.object(ui_gradio, "_database_available", return_value=False),
+                patch.object(ui_gradio, "_clear_selected_directory") as mock_clear_dir,
+            ):
+                results = [
+                    result async for result in ui_gradio.choose_search_directory()
+                ]
+
+        mock_clear_dir.assert_called_once()
+        self.assertIsNone(results[-1][0])
+        self.assertEqual(results[-1][1], "Aucun dossier indexé")
+
+    def test_create_interface_includes_delete_confirmation_modal(self):
+        """Vérifie la présence du bouton et de la popup de confirmation de suppression."""
+        with patch.object(ui_gradio, "_database_available", return_value=True):
+            interface = ui_gradio.create_interface()
+
+        confirm_modal = next(
+            (
+                c
+                for c in interface.config["components"]
+                if c.get("props", {}).get("elem_id") == "confirm-delete-modal"
+            ),
+            None,
+        )
+        self.assertIsNotNone(confirm_modal)
+        self.assertFalse(confirm_modal["props"]["visible"])
+        labels = [
+            c.get("props", {}).get("value")
+            for c in interface.config["components"]
+            if c.get("type") == "button"
+        ]
+        self.assertIn("Supprimer l'indexation", labels)
+        self.assertIn("Confirmer", labels)
+
+    def test_database_available_requires_non_empty_index(self):
+        """Vérifie qu'une BDD vide (sans documents) n'est pas considérée disponible."""
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            chroma_dir = data_dir / "chroma"
+            chroma_dir.mkdir()
+            (chroma_dir / "chroma.sqlite3").write_bytes(b"")
+            lexical_db = data_dir / "lexical.db"
+            conn = sqlite3.connect(lexical_db)
+            try:
+                conn.execute(
+                    "CREATE TABLE documents (id TEXT PRIMARY KEY, content TEXT NOT NULL, metadata TEXT)"
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+            with (
+                patch.object(ui_gradio, "_data_directory", return_value=data_dir),
+                patch.object(
+                    ui_gradio, "_chroma_persist_directory", return_value=chroma_dir
+                ),
+            ):
+                self.assertFalse(ui_gradio._database_available())
+                interface = ui_gradio.create_interface()
+                dir_box = next(
+                    c
+                    for c in interface.config["components"]
+                    if c.get("props", {}).get("label") == "Dossier de départ"
+                )
+                self.assertEqual(dir_box["props"]["value"], "Aucun dossier indexé")
+                search_inputs = [
+                    c
+                    for c in interface.config["components"]
+                    if c.get("props", {}).get("label") == "Votre recherche"
+                ]
+                self.assertEqual(len(search_inputs), 1)
+                self.assertTrue(search_inputs[0]["props"]["visible"])
+
+                # Ajout d'un document -> BDD disponible
+                conn = sqlite3.connect(lexical_db)
+                try:
+                    conn.execute(
+                        "INSERT INTO documents (id, content, metadata) VALUES ('1', 'txt', '{}')"
+                    )
+                    conn.commit()
+                finally:
+                    conn.close()
+                self.assertTrue(ui_gradio._database_available())
+
 
 if __name__ == "__main__":
     unittest.main()

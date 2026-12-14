@@ -3,6 +3,7 @@ Package service : Orchestration de la recherche et de l'indexation sémantique e
 """
 
 from .core import (
+    clear_index,
     get_indexed_directory,
     index_directory,
     index_directory_exclusive,
