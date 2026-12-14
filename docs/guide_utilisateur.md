@@ -2,18 +2,20 @@
 
 Cette documentation explique comment utiliser l'application pour rechercher des informations dans des documents.
 
-## 1. Avant de commencer
+## 1. Télécharger et lancer l'application (`.exe`)
 
-L'application doit être lancée avec son fichier `.exe`.
+Aucune installation de Python ni utilisation du terminal n'est nécessaire :
 
-Conservez le fichier `.exe` au même endroit que les fichiers du programme et le dossier `data`. Ne déplacez pas ces éléments séparément.
+1. Téléchargez la dernière archive `.zip` depuis la page **[GitHub Releases du projet](https://github.com/Osiris-Sio/sae-ia-groupe7/releases)**.
+2. **Décompressez** tout le dossier sur votre ordinateur *(conservez `RechercheFichiers.exe` au même endroit que le dossier `_internal` et le dossier `data`)*.
+3. Assurez-vous qu'**[Ollama](https://ollama.com/)** est installé et lancé avec les modèles téléchargés (`embeddinggemma` et `gemma2:2b`).
+4. Double-cliquez sur **`RechercheFichiers.exe`**.
+5. Au premier lancement, un fichier `.env` avec les réglages locaux par défaut est créé automatiquement s'il est absent, et votre navigateur s'ouvre sur l'interface.
+6. Si un serveur Ollama configuré n'est pas joignable, une alerte s'affiche en haut de l'écran.
 
-Pour démarrer :
-
-1. Ouvrez le dossier de l'application (`dist/RechercheFichiers/`).
-2. Double-cliquez sur `RechercheFichiers.exe`.
-3. Au premier lancement, un fichier `.env` avec les réglages locaux par défaut est créé automatiquement s'il est absent, et le navigateur s'ouvre sur l'interface.
-4. Si un serveur Ollama configuré n'est pas joignable, une alerte s'affiche en haut de l'écran.
+<p align="center">
+  <img src="images/01_accueil_interface.png" alt="Interface générale au lancement" width="860">
+</p>
 
 ## 2. Préparer les documents
 
@@ -23,6 +25,10 @@ L'interface complète reste toujours accessible. Si aucun document n'est encore 
 2. Sélectionnez le dossier qui contient vos documents.
 3. Répondez **Oui** lorsque l'application demande si elle doit indexer le dossier.
 4. Attendez la fin de la préparation (une fenêtre bloquante affiche le temps écoulé. Vous pouvez cliquer sur **Annuler** à tout moment). Une notification indique le nombre de fragments ajoutés et la durée en secondes.
+
+<p align="center">
+  <img src="images/02_indexation_dossier.png" alt="Sélection d'un dossier et fenêtre d'indexation" width="680">
+</p>
 
 Les formats suivants peuvent être utilisés :
 
@@ -60,6 +66,10 @@ Les mots de la recherche sont surlignés dans le contenu.
 
 Les scores ne sont pas directement comparables entre les différents modes.
 
+<p align="center">
+  <img src="images/03_recherche_resultats.png" alt="Résultats de recherche comparative avec surlignage" width="860">
+</p>
+
 ## 4. Recherche avec aide automatique
 
 L'option **Activer les descriptions et la synthèse IA** peut être cochée avant la recherche.
@@ -70,6 +80,10 @@ Elle permet d'obtenir :
 - une synthèse générale des meilleurs passages.
 
 Cette option peut rendre la recherche plus longue. Elle peut être laissée décochée pour obtenir les résultats plus rapidement.
+
+<p align="center">
+  <img src="images/04_synthese_llm.png" alt="Descriptions et synthèse IA générées par le LLM" width="860">
+</p>
 
 ## 5. Filtrer les résultats
 
@@ -90,6 +104,10 @@ Le dossier sera utilisé comme filtre :
 - seuls les résultats provenant de ce dossier sont affichés.
 
 Pour remplacer les documents préparés par ceux d'un autre dossier, répondez **Oui** à la question d'indexation.
+
+<p align="center">
+  <img src="images/05_filtres_extensions_dossier.png" alt="Filtres par extensions et par dossier de départ" width="760">
+</p>
 
 ## 6. Modifier les paramètres
 
@@ -120,6 +138,10 @@ Dans **Paramètres (.env) & Base de données** :
 
 - **Reconstruire la base de données** : vide puis réindexe le dossier actif sous fenêtre bloquante (chronomètre en direct et bouton **Annuler**).
 - **Supprimer l'indexation** : affiche une fenêtre de confirmation (**Confirmer** / **Annuler**) puis vide complètement la base et réinitialise **Dossier de départ** à **Aucun dossier indexé** sans quitter la page.
+
+<p align="center">
+  <img src="images/06_parametres_bdd.png" alt="Panneau Paramètres (.env) et gestion de la base de données" width="860">
+</p>
 
 ## 8. Problèmes fréquents
 

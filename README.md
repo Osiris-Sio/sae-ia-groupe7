@@ -80,14 +80,14 @@ Vous pouvez inspecter, visualiser et explorer l'intégralité de ce dépôt via 
   - Messages d'alerte clairs (`gr.Warning`) et désactivation du bouton pendant le traitement (`ui_gradio.py`).
   - Externalisation complète de la configuration via `pydantic-settings` et `.env` (avec URLs dédiées Embedding / LLM).
   - Tests d'intégration bout-en-bout (`tests/service/test_search.py`) portant la suite à **117 tests automatiques**.
-- 🟡 **Sprint 5 (En cours — Finitions, Packaging & Améliorations UI) :**
+- 🟡 **Sprint 5 (Partiel — limité par la deadline de l'IUT) :**
   - Jeu de données `data/demo/` finalisé et anonymisé (`maths/` et `informatique/`, 2 fichiers concrets par format sur les 8 formats supportés).
   - Prise en charge complète des formats `.nb`, `.xml` et `.xlsx` (US 1.5.7).
   - Filtrage combiné par extension et dossier de départ (US 1.5.2) et interface Gradio responsive via `responsive_css.py` (US 1.5.3).
   - Gestion directe dans l'interface des paramètres `.env` (sauvegarde, réinitialisation, alerte de reconstruction), reconstruction et suppression de la base + annulation de recherche/indexation, et vérification automatique de connexion aux serveurs Ollama (US 1.5.6).
   - Création automatique d'un `.env` local par défaut au démarrage s'il est absent, et génération d'un exécutable Windows autonome `.exe` allégé via `scripts/build_exe.py` (US 1.5.4).
   - **156 tests automatiques** au total et guide utilisateur (`docs/guide_utilisateur.md`).
-  - _(Perspectives)_ Intégration d'un modèle vision **VLM** (`qwen3-vl`) pour exploiter le contenu visuel des documents scannés ou images.
+  - ⚠️ **Fonctionnalités non ajoutées faute de temps (deadline de l'IUT) :** pour garantir une application stable pour la soutenance, nous n'avons pas pu ajouter davantage de fonctionnalités, notamment le **VLM** (analyse d'images / PDF scannés avec `qwen3-vl`) ni la **génération d'un fichier regroupant les documents par thème** (évoquée dans le cahier des charges).
 
 ---
 
@@ -136,9 +136,10 @@ py -3.11 src/recherche_fichiers/ui_gradio.py
 
 L'application s'ouvre dans votre navigateur à l'adresse : **http://127.0.0.1:7860**. Vous pouvez y sélectionner un ou plusieurs modes (**Hybride**, **Vectoriel** et/ou **Lexical**) pour comparer leurs résultats, avec surlignage des termes, descriptions LLM et annulation en direct. Un fichier `.env` local par défaut est créé automatiquement s'il n'existe pas encore.
 
-### 📦 Générer / Lancer la version exécutable (`.exe`)
+### 📦 Télécharger ou générer la version exécutable (`.exe`)
 
-Pour packager l'application en exécutable Windows autonome (sans Python requis sur le poste cible) :
+- **Pour l'utilisateur final (sans Python ni terminal) :** téléchargez la dernière archive `.zip` depuis **[GitHub Releases](https://github.com/Osiris-Sio/sae-ia-groupe7/releases)**, décompressez-la puis double-cliquez sur `RechercheFichiers.exe`.
+- **Pour les développeurs (recompiler depuis les sources) :**
 
 ```powershell
 py -3.11 scripts/build_exe.py
