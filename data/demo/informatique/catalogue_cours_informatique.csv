@@ -1,0 +1,7 @@
+code_cours,intitule,niveau,heures_total,mots_cles
+INFO-101,Developpement Web et API,Licence,45,"HTML, CSS, REST, JSON, FastAPI"
+INFO-202,Programmation Systeme et Reseaux,Licence,40,"TCP, UDP, IPv4, sockets, processus"
+INFO-204,SQL et Bases de Donnees Avancees,Licence,35,"SQL, INNER JOIN, index, FTS5, transactions"
+INFO-301,Architecture Logicielle et Qualite,Licence,40,"POO, tests unitaires, refactoring, Git"
+INFO-305,Intelligence Artificielle et Recherche,Licence,50,"embeddings, LLM, vectorisation, RAG, ChromaDB"
+MATH-101,Mathematiques Discretes,Licence,45,"logique, ensembles, congruence, PGCD, RSA"

@@ -1,4 +1,5 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -7,6 +8,30 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from recherche_fichiers.storage.base import LexicalStore
+
+
+def _replace_chunks(
+    store: LexicalStore,
+    ids: list[str],
+    documents: list[str],
+    metadatas: list[dict] | None = None,
+) -> None:
+    metadata_values = metadatas or [{} for _ in ids]
+    grouped_chunks: dict[str, list[tuple[str, str, dict]]] = {}
+    for chunk_id, document, metadata in zip(ids, documents, metadata_values):
+        document_id = metadata.get("document_id", chunk_id)
+        chunk_metadata = {**metadata, "document_id": document_id}
+        grouped_chunks.setdefault(document_id, []).append(
+            (chunk_id, document, chunk_metadata)
+        )
+
+    for document_id, chunks in grouped_chunks.items():
+        store.replace_document(
+            document_id=document_id,
+            ids=[chunk_id for chunk_id, _, _ in chunks],
+            documents=[document for _, document, _ in chunks],
+            metadatas=[metadata for _, _, metadata in chunks],
+        )
 
 
 class LexicalStoreTests(unittest.TestCase):
@@ -43,13 +68,14 @@ class LexicalStoreTests(unittest.TestCase):
             ["chunks_fts", "documents"],
         )
 
-    def test_add_documents_stores_documents(self) -> None:
+    def test_replace_document_stores_chunks(self) -> None:
         """
         Vérifie que les documents sont correctement
         enregistrés dans SQLite.
         """
 
-        self.store.add_documents(
+        _replace_chunks(
+            self.store,
             ids=["doc-1", "doc-2"],
             documents=[
                 "Les examens ont lieu en juin.",
@@ -69,7 +95,7 @@ class LexicalStoreTests(unittest.TestCase):
             ],
         )
 
-    def test_add_documents_stores_metadata(self) -> None:
+    def test_replace_document_stores_metadata(self) -> None:
         """
         Vérifie que les métadonnées sont correctement
         enregistrées dans SQLite.
@@ -84,7 +110,8 @@ class LexicalStoreTests(unittest.TestCase):
             }
         ]
 
-        self.store.add_documents(
+        _replace_chunks(
+            self.store,
             ids=["doc-1"],
             documents=["Les examens ont lieu en juin."],
             metadatas=metadatas,
@@ -97,32 +124,34 @@ class LexicalStoreTests(unittest.TestCase):
             metadatas[0],
         )
 
-    def test_add_documents_accepts_no_metadata(self) -> None:
-        """
-        Vérifie que les métadonnées sont facultatives.
-        """
-
-        self.store.add_documents(
-            ids=["doc-1"],
-            documents=["Les examens ont lieu en juin."],
+    def test_source_paths_returns_unique_paths(self) -> None:
+        _replace_chunks(
+            self.store,
+            ids=["chunk-1", "chunk-2", "chunk-3"],
+            documents=["first", "second", "third"],
+            metadatas=[
+                {"source_path": "folder/a.txt"},
+                {"source_path": "folder/a.txt"},
+                {"source_path": "folder/b.txt"},
+            ],
         )
 
-        row = self.store.connection.execute(
-            "SELECT metadata FROM documents WHERE id = ?",
-            ("doc-1",),
-        ).fetchone()
+        self.assertEqual(
+            self.store.source_paths(),
+            ["folder/a.txt", "folder/b.txt"],
+        )
 
-        self.assertIsNone(row[0])
-
-    def test_add_documents_does_nothing_when_ids_are_empty(self) -> None:
+    def test_replace_document_does_nothing_when_ids_are_empty(self) -> None:
         """
         Vérifie qu'aucun document n'est ajouté lorsque
         la liste des IDs est vide.
         """
 
-        self.store.add_documents(
+        self.store.replace_document(
+            document_id="empty",
             ids=[],
             documents=[],
+            metadatas=[],
         )
 
         count = self.store.connection.execute(
@@ -131,7 +160,7 @@ class LexicalStoreTests(unittest.TestCase):
 
         self.assertEqual(count, 0)
 
-    def test_add_documents_rejects_different_data_lengths(self) -> None:
+    def test_replace_document_rejects_different_data_lengths(self) -> None:
         """
         Vérifie que la méthode refuse des listes
         de tailles différentes entre IDs et documents.
@@ -141,12 +170,14 @@ class LexicalStoreTests(unittest.TestCase):
             ValueError,
             "ids et documents doivent avoir la même longueur",
         ):
-            self.store.add_documents(
+            self.store.replace_document(
+                document_id="doc-1",
                 ids=["doc-1"],
                 documents=[],
+                metadatas=[{"document_id": "doc-1"}],
             )
 
-    def test_add_documents_rejects_different_metadata_length(self) -> None:
+    def test_replace_document_rejects_different_metadata_length(self) -> None:
         """
         Vérifie que le nombre de métadonnées correspond
         au nombre de documents.
@@ -156,10 +187,11 @@ class LexicalStoreTests(unittest.TestCase):
             ValueError,
             "metadatas doit avoir la même longueur que ids",
         ):
-            self.store.add_documents(
+            self.store.replace_document(
+                document_id="doc-1",
                 ids=["doc-1", "doc-2"],
                 documents=["first", "second"],
-                metadatas=[{"source": "a"}],
+                metadatas=[{"document_id": "doc-1"}],
             )
 
     def test_search_returns_matching_documents(self) -> None:
@@ -168,7 +200,8 @@ class LexicalStoreTests(unittest.TestCase):
         contenant le terme recherché.
         """
 
-        self.store.add_documents(
+        _replace_chunks(
+            self.store,
             ids=["doc-1", "doc-2"],
             documents=[
                 "Les examens ont lieu en juin.",
@@ -193,7 +226,8 @@ class LexicalStoreTests(unittest.TestCase):
         Vérifie que la recherche retourne un score BM25.
         """
 
-        self.store.add_documents(
+        _replace_chunks(
+            self.store,
             ids=["doc-1"],
             documents=["Les examens ont lieu en juin."],
         )
@@ -202,6 +236,71 @@ class LexicalStoreTests(unittest.TestCase):
 
         self.assertEqual(len(result["scores"][0]), 1)
         self.assertIsInstance(result["scores"][0][0], float)
+
+    def test_search_filters_by_format(self) -> None:
+        _replace_chunks(
+            self.store,
+            ids=["doc-txt", "doc-pdf"],
+            documents=[
+                "Les examens ont lieu en juin.",
+                "Les examens sont reportés.",
+            ],
+            metadatas=[
+                {"format": "txt"},
+                {"format": "pdf"},
+            ],
+        )
+
+        result = self.store.search("examens", formats={".txt"})
+
+        self.assertEqual(result["ids"][0], ["doc-txt"])
+
+    def test_replace_document_removes_old_chunks_and_updates_fts(self) -> None:
+        _replace_chunks(
+            self.store,
+            ids=["old-0", "old-1"],
+            documents=["ancien contenu", "ancien complément"],
+            metadatas=[
+                {"document_id": "doc-1", "chunk_index": 0},
+                {"document_id": "doc-1", "chunk_index": 1},
+            ],
+        )
+
+        self.store.replace_document(
+            document_id="doc-1",
+            ids=["new-0"],
+            documents=["contenu révisé"],
+            metadatas=[{"document_id": "doc-1", "chunk_index": 0}],
+        )
+
+        self.assertEqual(self.store.count(), 1)
+        self.assertEqual(self.store.search("ancien")["ids"][0], [])
+        self.assertEqual(self.store.search("révisé")["ids"][0], ["new-0"])
+
+    def test_delete_documents_outside_directory_keeps_only_selected_sources(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            selected_directory = root / "selected"
+            _replace_chunks(
+                self.store,
+                ids=["selected", "other"],
+                documents=["contenu sélectionné", "autre dossier"],
+                metadatas=[
+                    {"source_path": str(selected_directory / "a.txt")},
+                    {"source_path": str(root / "other" / "b.txt")},
+                ],
+            )
+
+            deleted_count = self.store.delete_documents_outside_directory(
+                selected_directory
+            )
+
+        self.assertEqual(deleted_count, 1)
+        self.assertEqual(self.store.count(), 1)
+        self.assertEqual(
+            self.store.connection.execute("SELECT id FROM documents").fetchone()[0],
+            "selected",
+        )
 
     def test_search_rejects_non_positive_result_count(self) -> None:
         """
@@ -225,7 +324,8 @@ class LexicalStoreTests(unittest.TestCase):
         Vérifie que des caractères de ponctuation (?, !, :, quotes)
         ne provoquent pas d'erreur de syntaxe FTS5 et retournent le document.
         """
-        self.store.add_documents(
+        _replace_chunks(
+            self.store,
             ids=["doc-1"],
             documents=["Les examens ont lieu en juin."],
         )
@@ -240,7 +340,8 @@ class LexicalStoreTests(unittest.TestCase):
         Vérifie qu'une requête composée uniquement de ponctuation
         retourne des listes vides sans lever d'exception.
         """
-        self.store.add_documents(
+        _replace_chunks(
+            self.store,
             ids=["doc-1"],
             documents=["Les examens ont lieu en juin."],
         )

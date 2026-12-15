@@ -81,8 +81,12 @@ class OllamaClient:
             timeout: Délai d'attente maximal en secondes pour les requêtes.
                      Si non renseigné, utilise `settings.ollama_timeout`.
         """
-        raw_host = (host or DEFAULT_OLLAMA_HOST).strip()
-        resolved_timeout = DEFAULT_TIMEOUT if timeout is None else timeout
+        default_host = settings.ollama_url if settings is not None else DEFAULT_OLLAMA_HOST
+        default_timeout = (
+            settings.ollama_timeout if settings is not None else DEFAULT_TIMEOUT
+        )
+        raw_host = (host or default_host).strip()
+        resolved_timeout = default_timeout if timeout is None else timeout
         self.host = raw_host.rstrip("/")
         self.timeout = resolved_timeout
         self._client: httpx.AsyncClient | None = None

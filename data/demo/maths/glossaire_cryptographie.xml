@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<glossaire domaine="Mathématiques discrètes et cryptographie">
+  <terme id="T1">
+    <nom>Algorithme d'Euclide étendu</nom>
+    <definition>
+      Méthode itérative qui calcule le PGCD de deux entiers a et b tout en déterminant
+      un couple d'entiers (u, v) vérifiant l'identité de Bézout a*u + b*v = PGCD(a, b).
+    </definition>
+  </terme>
+  <terme id="T2">
+    <nom>Indicatrice d'Euler</nom>
+    <definition>
+      Pour deux nombres premiers distincts p et q, phi(p*q) = (p - 1)*(q - 1) donne le nombre
+      d'entiers inférieurs à n premiers avec n. Elle est indispensable pour calculer la clé privée RSA.
+    </definition>
+  </terme>
+  <terme id="T3">
+    <nom>Chiffrement RSA</nom>
+    <definition>
+      Système de cryptographie asymétrique reposant sur la difficulté de factoriser n = p*q.
+      La clé publique (n, e) sert à chiffrer un message, tandis que la clé privée d, inverse de e
+      modulo phi(n), permet de le déchiffrer via l'exponentiation modulaire.
+    </definition>
+  </terme>
+  <terme id="T4">
+    <nom>Chaîne eulérienne</nom>
+    <definition>
+      Parcours d'un graphe connexe passant exactement une fois par chaque arête. Un graphe admet
+      une chaîne eulérienne si et seulement s'il possède zéro ou deux sommets de degré impair.
+    </definition>
+  </terme>
+</glossaire>

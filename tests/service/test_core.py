@@ -41,6 +41,20 @@ class TestCore(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(NotADirectoryError):
             await core.index_directory("chemin/inexistant/impossible")
 
+    def test_get_indexed_directory_infers_common_source_folder(self):
+        nested_directory = self.demo_dir / "nested"
+        nested_directory.mkdir()
+        lexical_store = MagicMock()
+        lexical_store.source_paths.return_value = [
+            str(self.demo_dir / "first.txt"),
+            str(nested_directory / "second.txt"),
+        ]
+
+        with patch.object(core, "_get_lexical_store", return_value=lexical_store):
+            indexed_directory = core.get_indexed_directory()
+
+        self.assertEqual(indexed_directory, self.demo_dir.resolve())
+
     @patch("recherche_fichiers.service.core._index_file", new_callable=AsyncMock)
     @patch("recherche_fichiers.service.utils.list_files_by_format")
     async def test_index_directory_success(self, mock_list_files, mock_index_file):
@@ -59,6 +73,7 @@ class TestCore(unittest.IsolatedAsyncioTestCase):
         # Vérifications : le total doit être de 5 chunks et _index_file doit avoir été appelé 2 fois
         self.assertEqual(total_chunks, 5)
         self.assertEqual(mock_index_file.call_count, 2)
+        mock_list_files.assert_called_once_with(self.demo_dir, core.SUPPORTED_FORMATS)
 
     @patch("recherche_fichiers.service.core._get_lexical_store")
     @patch("recherche_fichiers.service.core._get_vector_store")
@@ -92,8 +107,8 @@ class TestCore(unittest.IsolatedAsyncioTestCase):
         # Vérification que le chunk unique a bien été vectorisé et enregistré dans les deux stores
         self.assertEqual(chunks_indexed, 1)
         mock_get_embedding.assert_awaited_once_with("Ceci est un test de contenu PDF.")
-        mock_vec_store.add_documents.assert_called_once()
-        mock_lex_store.add_documents.assert_called_once()
+        mock_vec_store.replace_document.assert_called_once()
+        mock_lex_store.replace_document.assert_called_once()
 
     @patch("recherche_fichiers.service.utils.load_file_content")
     async def test_index_file_read_error(self, mock_load):
@@ -152,8 +167,8 @@ class TestCore(unittest.IsolatedAsyncioTestCase):
 
         # Seul le second chunk a pu être indexé (1 succès sur 2)
         self.assertEqual(chunks_indexed, 1)
-        mock_vec_store.add_documents.assert_called_once()
-        mock_lex_store.add_documents.assert_called_once()
+        mock_vec_store.replace_document.assert_called_once()
+        mock_lex_store.replace_document.assert_called_once()
 
     async def test_search_mixed_invalid_mode(self):
         """Vérifie qu'une exception ValueError est levée si l'utilisateur spécifie un mode de recherche inconnu."""

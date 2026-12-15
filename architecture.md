@@ -51,7 +51,7 @@ src/
 │   ├── service/
 │   │   ├── __init__.py
 │   │   ├── core.py          # Logique principale : indexation multi-stores, search_mixed, RRF, synthesize
-│   │   └── utils.py         # Fonctions utilitaires : parsers multi-formats (PDF, DOCX, CSV, TXT), chunking
+│   │   └── utils.py         # Fonctions utilitaires : parsers multi-formats (NB, XML, XLSX, PDF, DOCX, CSV, TXT), chunking
 │   ├── storage/
 │   │   ├── __init__.py
 │   │   └── base.py          # VectorStore (ChromaDB) et LexicalStore (SQLite FTS5 + BM25)
@@ -61,12 +61,17 @@ src/
 │   │   ├── embedding.py     # Génération d'embeddings avec EmbeddingGemma
 │   │   ├── llm.py           # Inférence LLM (reformulation, synthèse, thèmes)
 │   │   └── vlm.py           # Modèle multimodal vision (Qwen3-VL, prévu pour évolution)
+│   ├── responsive_css.py    # Mise en page adaptative (mobile/PC) et styles
 │   ├── ui_gradio.py         # Point d'entrée Gradio (sélection multi-modes, tableaux, surlignage, descriptions LLM)
-│   └── config.py            # Centralisation des paramètres et constantes
+│   └── config.py            # Centralisation des paramètres, validation et création auto du .env
 └── shared/
     └── logging.py           # Configuration partagée des logs
 
-tests/                       # 117 tests automatiques
+scripts/
+├── build_exe.py             # Packaging Windows autonome (.exe) allégé via PyInstaller
+└── verify.py                # Validation pré-commit (compileall, Git, tests)
+
+tests/                       # 160 tests automatiques
 ├── test_ui_gradio.py        # Tests unitaires de l'interface Gradio et du surlignage
 ├── ollama/                  # Tests unitaires du client Ollama (base, embedding, llm, synthèse)
 ├── storage/                 # Tests unitaires de VectorStore et LexicalStore
@@ -75,14 +80,14 @@ tests/                       # 117 tests automatiques
 
 ### Détail des composants
 
-| Composant         | Fichier(s)                                    | Rôle                                                                                                                                                                                                                                                                                                                   |
-| :---------------- | :-------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Service**       | `core.py`, `utils.py`                         | Orchestre la recherche et l'indexation simultanée. Implémente le moteur unifié `search_mixed()` (vectoriel, lexical, hybride RRF), l'extraction multi-formats (`pdfplumber`, `python-docx`, `pandas`), le découpage en fragments (_chunks_), et la synthèse documentaire `synthesize()`.                               |
-| **Storage**       | `base.py`                                     | Encapsule les deux moteurs de stockage :<br>- **VectorStore** : persistance et recherche de similarité vectorielle via **ChromaDB**.<br>- **LexicalStore** : table `documents` et table virtuelle `chunks_fts` via **SQLite FTS5** avec calcul de score **BM25**. Les deux partagent strictement les mêmes `chunk_id`. |
-| **Ollama Client** | `base.py`, `embedding.py`, `llm.py`, `vlm.py` | Gère les requêtes asynchrones vers le serveur Ollama pour transformer les textes en vecteurs numériques (EmbeddingGemma) et exploiter le LLM pour des fonctionnalités cognitives (synthèse, reformulation, descriptions).                                                                                              |
-| **Interface**     | `ui_gradio.py`                                | Interface utilisateur web (Gradio) permettant de saisir une requête, de sélectionner un ou plusieurs modes de recherche, d'afficher les résultats avec surlignage des mots-clés et de générer des descriptions LLM.                                                                                                    |
-| **Configuration** | `config.py`                                   | Regroupe les paramètres globaux (adresses, modèles, seuils, chemins de persistance).                                                                                                                                                                                                                                   |
-| **Shared**        | `logging.py`                                  | Assure une traçabilité homogène dans toute l'application.                                                                                                                                                                                                                                                              |
+| Composant         | Fichier(s)                                    | Rôle                                                                                                                                                                                                                                                                                                                                                                                   |
+| :---------------- | :-------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Service**       | `core.py`, `utils.py`                         | Orchestre la recherche et l'indexation simultanée. Implémente le moteur unifié `search_mixed()` (vectoriel, lexical, hybride RRF), l'extraction multi-formats (`pdfplumber`, `python-docx`, `pandas`, `xml.etree.ElementTree`, `openpyxl`), le découpage en fragments (_chunks_), la gestion d'index (`clear_index()`, `rebuild_index()`), et la synthèse documentaire `synthesize()`. |
+| **Storage**       | `base.py`                                     | Encapsule les deux moteurs de stockage :<br>- **VectorStore** : persistance et recherche de similarité vectorielle via **ChromaDB**.<br>- **LexicalStore** : table `documents` et table virtuelle `chunks_fts` via **SQLite FTS5** avec calcul de score **BM25**. Les deux partagent strictement les mêmes `chunk_id`.                                                                 |
+| **Ollama Client** | `base.py`, `embedding.py`, `llm.py`, `vlm.py` | Gère les requêtes asynchrones vers le serveur Ollama pour transformer les textes en vecteurs numériques (EmbeddingGemma), vérifier la disponibilité (`is_server_running`) et exploiter le LLM pour des fonctionnalités cognitives (synthèse, reformulation, descriptions).                                                                                                             |
+| **Interface**     | `ui_gradio.py`, `responsive_css.py`           | Interface utilisateur web (Gradio) responsive permettant de saisir une requête (avec annulation), de filtrer par extension/dossier, de configurer `.env`, de reconstruire/supprimer la base et de vérifier la connexion Ollama.                                                                                                                                                        |
+| **Configuration** | `config.py`                                   | Regroupe les paramètres globaux (adresses, modèles, seuils, chemins de persistance) avec validation `pydantic-settings`, création automatique d'un `.env` par défaut et compatibilité exécutable (`sys.frozen`).                                                                                                                                                                       |
+| **Shared**        | `logging.py`                                  | Assure une traçabilité homogène dans toute l'application.                                                                                                                                                                                                                                                                                                                              |
 
 ---
 
@@ -91,8 +96,11 @@ tests/                       # 117 tests automatiques
 ### 4.1. Indexation Multi-Stores
 
 ```text
-Fichiers sources (.txt, .md, .pdf, .docx, .csv)
+Fichiers sources (.txt, .nb, .md, .pdf, .docx, .csv, .xml, .xlsx)
   ──> Extraction du texte selon le format (utils.py)
+        ├── .txt / .nb / .md : lecture du texte UTF-8
+        ├── .xml : extraction des nœuds texte
+        └── .xlsx : lecture des cellules de toutes les feuilles
   ──> Découpage en fragments avec recouvrement (chunking)
   ──> Génération d'un identifiant stable (chunk_id = f"{doc_id}_{index}")
   ──> EmbeddingGemma (calcul du vecteur de dimension 768)
@@ -117,14 +125,14 @@ Requête utilisateur (Gradio : query + modes sélectionnés)
 
 Chaque fragment documentaire extrait et indexé respecte la structure commune partagée entre les couches `service` et `storage` :
 
-| Champ         | Type  | Description                                                      |
-| :------------ | :---- | :--------------------------------------------------------------- |
-| `chunk_id`    | `str` | Identifiant unique du morceau (`{document_id}_{chunk_index}`)    |
-| `document_id` | `str` | Identifiant du document source (nom normalisé ou hash)           |
-| `content`     | `str` | Contenu textuel du fragment                                      |
-| `source_path` | `str` | Chemin d'accès vers le fichier source sur le disque              |
-| `format`      | `str` | Extension du document source (`txt`, `md`, `pdf`, `docx`, `csv`) |
-| `chunk_index` | `int` | Indice séquentiel du fragment dans le document d'origine         |
+| Champ         | Type  | Description                                                                           |
+| :------------ | :---- | :------------------------------------------------------------------------------------ |
+| `chunk_id`    | `str` | Identifiant unique du morceau (`{document_id}_{chunk_index}`)                         |
+| `document_id` | `str` | Identifiant du document source (nom normalisé ou hash)                                |
+| `content`     | `str` | Contenu textuel du fragment                                                           |
+| `source_path` | `str` | Chemin d'accès vers le fichier source sur le disque                                   |
+| `format`      | `str` | Extension du document source (`txt`, `nb`, `md`, `pdf`, `docx`, `csv`, `xml`, `xlsx`) |
+| `chunk_index` | `int` | Indice séquentiel du fragment dans le document d'origine                              |
 
 ---
 
@@ -138,7 +146,7 @@ Chaque fragment documentaire extrait et indexé respecte la structure commune pa
 
 ## 6. Configuration (`config.py`)
 
-Les paramètres de l'application sont centralisés et validés via `pydantic-settings` (`Settings` et l'instance `settings`) dans `config.py`, avec surcharge possible par variables d'environnement ou fichier `.env` :
+Les paramètres de l'application sont centralisés et validés via `pydantic-settings` (`Settings` et l'instance `settings`) dans `config.py`, avec surcharge possible par variables d'environnement ou fichier `.env`. Par défaut, `supported_formats` inclut `.nb`, `.xml` et `.xlsx`; une valeur `SUPPORTED_FORMATS` définie dans `.env` remplace la liste par défaut :
 
 ```python
 from recherche_fichiers.config import settings
@@ -153,18 +161,21 @@ settings.top_k
 settings.chunk_size
 settings.chunk_overlap
 settings.chroma_persist_path
+settings.supported_formats
 ```
 
 ---
 
 ## 7. Choix Techniques
 
+👉 _Voir la [fiche de décisions du projet](docs/decisions.md) pour la justification détaillée de chaque choix technique (versions de Gemma, RRF, formats, packaging `.exe`)._
+
 - **Python** : Version 3.11 sous Windows 11 pour l'écosystème IA et manipulation de données.
 - **SQLite 3 (v3.45.1) + FTS5** : Base de données relationnelle légère et intégrée avec table virtuelle FTS5 pour la recherche plein texte et scoring BM25.
 - **ChromaDB** : Base vectorielle intégrée pour le stockage et la recherche de similarité par embeddings.
 - **Gradio** : Prototypage d'interface web réactive avec sélection multi-modes et surlignage.
 - **Ollama** : Serveur d'inférence local assurant l'exécution des modèles sans dépendance cloud.
-- **Parsers documentaires** : `pdfplumber` (PDF), `python-docx` (Word), `pandas` (CSV).
+- **Parsers documentaires** : `pdfplumber` (PDF), `python-docx` (Word), `pandas` (CSV), `xml.etree.ElementTree` (XML) et `openpyxl` (Excel). Les fichiers `.nb` sont lus comme du texte UTF-8.
 
 ---
 
@@ -172,5 +183,5 @@ settings.chroma_persist_path
 
 - 🟢 **Sprint 3 (Validé)** : Synthèse documentaire (`synthesize()`), interface comparative avec surlignage, descriptions LLM et 109 tests unitaires.
 - 🟢 **Sprint 4 (Validé)** : Robustesse face aux pannes Ollama/JSON/timeouts, configuration externalisée (`pydantic-settings` + `.env`), URLs dédiées Embedding/LLM et **117 tests automatiques**.
-- 🟡 **Sprint 5 (À venir)** : Finitions du dataset `data/demo/`, filtrage par extension/dossier (bonus), préparation de la démonstration reproductible et revue de code croisée.
-- ⚪ **Évolutions futures** : Re-ranking par cross-encoder, filtres avancés par sous-dossier / extension, et multimodalité (Qwen3-VL).
+- 🟡 **Sprint 5 (Partiel — limité par la deadline de l'IUT)** : Jeu de démo `data/demo/` finalisé (16 fichiers neutres, 2 par format), formats `.nb`/`.xml`/`.xlsx`, filtrage extension/dossier, interface responsive, gestion `.env` + reconstruction/suppression BDD dans l'UI, annulation en direct, ping Ollama au lancement, exécutable `.exe` autonome (`build_exe.py`), et **160 tests automatiques**. En raison de l'échéance de l'IUT, le projet s'arrête à cette base stable sans ajout du **VLM** ni de la **création d'un fichier regroupant les documents par thème**.
+- ⚪ **Évolutions futures** : Multimodalité (**VLM** Qwen3-VL sur images et PDF scannés), création automatique d'un fichier regroupant les thèmes (cahier des charges), re-ranking par cross-encoder et découpage modulaire de `ui_gradio.py`.

@@ -58,7 +58,9 @@ markdown_extensions:
 
 nav:
   - Présentation & Démarrage: index.md
+  - Guide Utilisateur: guide_utilisateur.md
   - Architecture Technique: architecture.md
+  - Fiche de Décisions: decisions.md
   - Qualité Logicielle & Tests: development_quality.md
   - Guide de Dépannage: troubleshooting.md
   - Suivi des Sprints:

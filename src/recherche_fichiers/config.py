@@ -9,7 +9,9 @@ variables d'environnement ou un fichier `.env`.
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
+import sys
 from typing import Annotated, Any
 
 from pydantic import (
@@ -21,12 +23,81 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-# Racine du dépôt (trois niveaux au-dessus de ce fichier)
-_DEFAULT_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+# Racine du dépôt (gère aussi l'exécution packagée en .exe PyInstaller)
+if getattr(sys, "frozen", False):  # True uniquement lorsque l'app tourne en .exe (PyInstaller)
+    _exe_dir = Path(sys.executable).resolve().parent
+    _cwd = Path.cwd()
+    _DEFAULT_PROJECT_ROOT = (
+        _cwd if ((_cwd / ".env").exists() or (_cwd / "data").is_dir()) else _exe_dir
+    )
+else:
+    _DEFAULT_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 _ENV_FILE = _DEFAULT_PROJECT_ROOT / ".env"
 DEFAULT_SUPPORTED_FORMATS: frozenset[str] = frozenset(
-    {".txt", ".md", ".pdf", ".docx", ".csv"}
+    {".txt", ".md", ".pdf", ".docx", ".csv", ".nb", ".xml", ".xlsx"}
 )
+DEFAULT_ENV_CONTENT = """# Chemins du projet & stockage (laisser vide pour utiliser les valeurs par défaut)
+PROJECT_ROOT=
+DATA_DIR=
+DEMO_DIR=
+CHROMA_PERSIST_PATH=
+CHROMA_COLLECTION_NAME=documents
+
+# Serveur Ollama
+OLLAMA_URL=http://localhost:11434
+OLLAMA_EMBEDDING_URL=
+OLLAMA_LLM_URL=
+OLLAMA_TIMEOUT=300.0
+
+# Modèles d'Intelligence Artificielle
+EMBEDDING_MODEL=embeddinggemma
+EMBEDDING_DIM=768
+LLM_MODEL=gemma2:2b
+VLM_MODEL=qwen3-vl
+
+# Paramètres de recherche
+TOP_K=5
+SIMILARITY_THRESHOLD=1.2
+
+# Paramètres de découpage (chunking) & formats
+CHUNK_SIZE=500
+CHUNK_OVERLAP=50
+SUPPORTED_FORMATS=[".txt", ".nb", ".md", ".pdf", ".docx", ".csv", ".xml", ".xlsx"]
+"""
+
+logger = logging.getLogger(__name__)
+
+
+def _read_default_env_template(target_path: Path) -> str:
+    """Lit `.env.example` s'il est présent à côté du projet, sinon utilise le modèle intégré."""
+    example_path = target_path.parent / ".env.example"
+    if example_path.exists():
+        content = example_path.read_text(encoding="utf-8")
+        return content if content.endswith("\n") else f"{content}\n"
+    return DEFAULT_ENV_CONTENT
+
+
+def ensure_default_env_file(env_path: Path | None = None) -> Path:
+    """Crée un fichier `.env` local par défaut s'il n'existe pas encore."""
+    target_path = Path(env_path) if env_path is not None else _ENV_FILE
+    if target_path.exists():
+        return target_path
+    try:
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        target_path.write_text(
+            _read_default_env_template(target_path), encoding="utf-8"
+        )
+    except OSError as exc:
+        logger.warning("Impossible de créer %s par défaut : %s", target_path, exc)
+    return target_path
+
+
+# Isole les tests unitaires/d'intégration du .env local pour qu'ils restent déterministes
+_RUNNING_TESTS = "unittest" in sys.modules or "pytest" in sys.modules
+
+# À l'exécution normale (Python ou .exe), crée le `.env` local par défaut s'il est absent
+if not _RUNNING_TESTS:
+    ensure_default_env_file(_ENV_FILE)
 
 
 class Settings(BaseSettings):
@@ -106,7 +177,7 @@ class Settings(BaseSettings):
     @field_validator("supported_formats", mode="before")
     @classmethod
     def _parse_supported_formats(cls, value: Any) -> set[str]:
-        """Accepte `SUPPORTED_FORMATS` en JSON (`[".txt"]`) ou séparé par virgules (`.txt,.md`)."""
+        """Accepte les formats en JSON ou sous forme de liste séparée par virgules."""
         if value is None or (isinstance(value, str) and not value.strip()):
             return set(DEFAULT_SUPPORTED_FORMATS)
         if isinstance(value, str):
@@ -165,9 +236,81 @@ class Settings(BaseSettings):
 
 
 try:
-    settings = Settings()
+    settings = Settings(_env_file=None) if _RUNNING_TESTS else Settings()
 except ValidationError as exc:
     raise ValueError(
         "Configuration invalide (vérifiez votre fichier .env ou vos variables d'environnement) :\n"
         f"{exc}"
     ) from exc
+
+
+def get_env_file_path() -> Path:
+    """Retourne le chemin du fichier `.env` actif du projet."""
+    root = settings.project_root or _DEFAULT_PROJECT_ROOT
+    return Path(root) / ".env"
+
+
+def _format_env_value(value: Any) -> str:
+    """Formate une valeur Python pour l'écriture dans un fichier `.env`."""
+    if value is None:
+        return ""
+    if isinstance(value, (set, frozenset, list, tuple)):
+        return json.dumps(sorted(str(item) for item in value))
+    return str(value)
+
+
+def save_env_settings(
+    updates: dict[str, Any], env_path: Path | None = None
+) -> Settings:
+    """Valide, enregistre les paramètres dans `.env` et met à jour `settings` en mémoire."""
+    target_path = Path(env_path) if env_path is not None else get_env_file_path()
+
+    # Prépare un dictionnaire complet en fusionnant l'existant avec les modifications
+    merged: dict[str, Any] = {
+        field_name: getattr(settings, field_name)
+        for field_name in Settings.model_fields
+    }
+    for key, val in updates.items():
+        field_key = key.lower()
+        if field_key in merged:
+            merged[field_key] = val
+
+    # Valide via Pydantic avant toute écriture disque (lève ValidationError/ValueError si invalide)
+    validated = Settings.model_validate(merged)
+
+    # Construit les paires CLÉ=VALEUR à écrire dans le fichier .env
+    env_updates = {
+        key.upper(): _format_env_value(getattr(validated, key.lower()))
+        for key in updates
+        if key.lower() in Settings.model_fields
+    }
+
+    if target_path.exists():
+        lines = target_path.read_text(encoding="utf-8").splitlines()
+    else:
+        lines = _read_default_env_template(target_path).splitlines()
+
+    written_keys: set[str] = set()
+    new_lines: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and "=" in line:
+            key_part = line.split("=", 1)[0].strip().upper()
+            if key_part in env_updates:
+                new_lines.append(f"{key_part}={env_updates[key_part]}")
+                written_keys.add(key_part)
+                continue
+        new_lines.append(line)
+
+    for key, val in env_updates.items():
+        if key not in written_keys:
+            new_lines.append(f"{key}={val}")
+
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    target_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+
+    # Met à jour l'instance globale `settings` en place pour effet immédiat
+    for field_name in Settings.model_fields:
+        setattr(settings, field_name, getattr(validated, field_name))
+
+    return settings
