@@ -7,7 +7,7 @@ Cette documentation explique comment utiliser l'application pour rechercher des 
 Aucune installation de Python ni utilisation du terminal n'est nécessaire :
 
 1. Téléchargez la dernière archive `.zip` depuis la page **[GitHub Releases du projet](https://github.com/Osiris-Sio/sae-ia-groupe7/releases)**.
-2. **Décompressez** tout le dossier sur votre ordinateur *(conservez `RechercheFichiers.exe` au même endroit que le dossier `_internal` et le dossier `data`)*.
+2. **Décompressez** tout le dossier sur votre ordinateur *(conservez `RechercheFichiers.exe` dans le même dossier que `_internal`)*.
 3. Assurez-vous qu'**[Ollama](https://ollama.com/)** est installé et lancé avec les modèles téléchargés (`embeddinggemma` et `gemma2:2b`).
 4. Double-cliquez sur **`RechercheFichiers.exe`**.
 5. Au premier lancement, un fichier `.env` avec les réglages locaux par défaut est créé automatiquement s'il est absent, et votre navigateur s'ouvre sur l'interface.
@@ -179,5 +179,5 @@ Vérifiez que :
 
 - le fichier `.exe` est bien présent ;
 - les fichiers du programme sont au même endroit ;
-- le dossier `data` est présent ;
+- le dossier `_internal` est présent à côté du `.exe` ;
 - aucune ancienne fenêtre de l'application n'est encore ouverte.
