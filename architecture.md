@@ -168,6 +168,8 @@ settings.supported_formats
 
 ## 7. Choix Techniques
 
+👉 _Voir la [fiche de décisions du projet](docs/decisions.md) pour la justification détaillée de chaque choix technique (versions de Gemma, RRF, formats, packaging `.exe`)._
+
 - **Python** : Version 3.11 sous Windows 11 pour l'écosystème IA et manipulation de données.
 - **SQLite 3 (v3.45.1) + FTS5** : Base de données relationnelle légère et intégrée avec table virtuelle FTS5 pour la recherche plein texte et scoring BM25.
 - **ChromaDB** : Base vectorielle intégrée pour le stockage et la recherche de similarité par embeddings.

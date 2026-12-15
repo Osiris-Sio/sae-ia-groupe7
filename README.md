@@ -204,7 +204,7 @@ Le projet intègre un pipeline CI/CD complet (automatique et manuel) :
 
 ## 📁 Architecture du Projet
 
-👉 Pour voir le schéma complet et le fonctionnement détaillé du code, consultez le fichier **[architecture.md](architecture.md)**.
+👉 Pour voir le schéma complet et le fonctionnement détaillé du code, consultez le fichier **[architecture.md](architecture.md)** (et la **[fiche de décisions du projet](docs/decisions.md)** pour le détail des choix techniques).
 
 ```text
 sae-ia-groupe7/
@@ -216,6 +216,7 @@ sae-ia-groupe7/
 │   ├── chroma/              # Base de données vectorielle ChromaDB
 │   └── lexical.db           # Base de données lexicale SQLite FTS5 (BM25)
 ├── docs/
+│   ├── decisions.md           # Fiche de décisions techniques et produit (choix vs alternatives)
 │   ├── development_quality.md # Guide de qualité logicielle, normes de code et CI/CD
 │   ├── guide_utilisateur.md   # Guide d'utilisation pas à pas pour l'utilisateur final
 │   ├── monitoring/          # Suivi officiel des Sprints (sprint-00 à sprint-05)
