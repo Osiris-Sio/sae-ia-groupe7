@@ -86,7 +86,7 @@ Vous pouvez inspecter, visualiser et explorer l'intégralité de ce dépôt via 
   - Filtrage combiné par extension et dossier de départ (US 1.5.2) et interface Gradio responsive via `responsive_css.py` (US 1.5.3).
   - Gestion directe dans l'interface des paramètres `.env` (sauvegarde, réinitialisation, alerte de reconstruction), reconstruction et suppression de la base + annulation de recherche/indexation, et vérification automatique de connexion aux serveurs Ollama (US 1.5.6).
   - Création automatique d'un `.env` local par défaut au démarrage s'il est absent, et génération d'un exécutable Windows autonome `.exe` allégé via `scripts/build_exe.py` (US 1.5.4).
-  - **156 tests automatiques** au total et guide utilisateur (`docs/guide_utilisateur.md`).
+  - **160 tests automatiques** au total et guide utilisateur (`docs/guide_utilisateur.md`).
   - ⚠️ **Fonctionnalités non ajoutées faute de temps (deadline de l'IUT) :** pour garantir une application stable pour la soutenance, nous n'avons pas pu ajouter davantage de fonctionnalités, notamment le **VLM** (analyse d'images / PDF scannés avec `qwen3-vl`) ni la **génération d'un fichier regroupant les documents par thème** (évoquée dans le cahier des charges).
 
 ---
@@ -154,7 +154,7 @@ Lancez ensuite `dist/RechercheFichiers/RechercheFichiers.exe` (en copiant le dos
 Les tests vérifient automatiquement le code en quelques secondes, sans avoir besoin d'allumer Ollama (ils restent isolés du `.env` local) :
 
 ```powershell
-# Lancer tous les tests (156 tests unitaires et d'intégration)
+# Lancer tous les tests (160 tests unitaires et d'intégration)
 py -3.11 -m unittest discover tests
 ```
 
@@ -185,7 +185,7 @@ Le projet intègre un pipeline CI/CD complet (automatique et manuel) :
 
 - **Automatique sur GitHub Actions (`.github/workflows/ci.yml`) :**
   - Se déclenche automatiquement à chaque **Push** et **Pull Request** vers les branches `main` et `dev`.
-  - Exécute les 156 tests, contrôle la syntaxe et s'assure qu'aucun fichier sensible (bases SQLite/Chroma) n'est commité, sous environnement officiel Windows (`windows-latest` avec PowerShell).
+  - Exécute les 160 tests, contrôle la syntaxe et s'assure qu'aucun fichier sensible (bases SQLite/Chroma) n'est commité, sous environnement officiel Windows (`windows-latest` avec PowerShell).
   - Déclenchable également manuellement depuis l'onglet **Actions** de GitHub (_Run workflow_).
 - **Manuelle en local avant commit (`scripts/verify.ps1`) :**
   - Exécutez simplement avant de commiter pour tout valider en 1 seconde :
@@ -210,7 +210,7 @@ Le projet intègre un pipeline CI/CD complet (automatique et manuel) :
 sae-ia-groupe7/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml           # Pipeline CI/CD GitHub Actions (156 tests auto sur PR et push)
+│       └── ci.yml           # Pipeline CI/CD GitHub Actions (160 tests auto sur PR et push)
 ├── data/
 │   ├── demo/                # 16 fichiers d'exemple (maths/ & informatique/, 2 par format)
 │   ├── chroma/              # Base de données vectorielle ChromaDB
@@ -240,7 +240,7 @@ sae-ia-groupe7/
 │           ├── embedding.py # Création des vecteurs (EmbeddingGemma)
 │           ├── llm.py       # Fonctions LLM (reformulation, synthèse, thèmes)
 │           └── vlm.py       # Modèle vision (prévu pour plus tard)
-├── tests/                   # 156 tests automatiques organisés par domaine
+├── tests/                   # 160 tests automatiques organisés par domaine
 │   ├── test_ui_gradio.py    # Tests unitaires de l'interface Gradio et du surlignage
 │   ├── ollama/              # Tests unitaires du client Ollama (base, embedding, llm)
 │   ├── storage/             # Tests unitaires de VectorStore et LexicalStore

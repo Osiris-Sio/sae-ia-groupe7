@@ -519,6 +519,11 @@ async def rechercher(
     if not modes:
         return format_results_html([], {}, {}, query, enable_llm_desc)
 
+    if selected_extensions is not None and len(selected_extensions) == 0:
+        message = "Sélectionnez au moins une extension."
+        gr.Warning(message)
+        return f"<p>{escape(message)}</p>"
+
     top_k = _default_top_k()
     reset_session_stats()
     start_time = (
@@ -651,8 +656,8 @@ async def rechercher_ui(
                 elapsed_seconds = time.perf_counter() - start_time
                 yield (
                     f"<p>Recherche en cours : {elapsed_seconds:.0f} s</p>",
-                    gr.update(interactive=False),
-                    gr.update(visible=True),
+                    gr.update(),
+                    gr.update(),
                 )
         result = await search_task
     except Exception:
@@ -687,6 +692,20 @@ def _active_models_markdown(llm_model: str, embedding_model: str) -> str:
     )
 
 
+def _format_settings_error(exc: Exception) -> str:
+    """Formate les erreurs de configuration sans exposer le bloc technique Pydantic."""
+    errors_fn = getattr(exc, "errors", None)
+    if callable(errors_fn):
+        parts: list[str] = []
+        for err in errors_fn():
+            loc = ".".join(str(item) for item in err.get("loc", ()))
+            msg = str(err.get("msg", "")).removeprefix("Value error, ").strip()
+            parts.append(f"{loc} : {msg}" if loc else msg)
+        if parts:
+            return "; ".join(parts)
+    return str(exc)
+
+
 def save_settings_ui(
     ollama_url: str,
     ollama_embedding_url: str,
@@ -706,6 +725,11 @@ def save_settings_ui(
         message = "Module de configuration indisponible."
         gr.Warning(message)
         return message, gr.update(), gr.update()
+
+    if not str(supported_formats_str or "").strip():
+        message = "Paramètres invalides : SUPPORTED_FORMATS ne peut pas être vide."
+        gr.Warning(message)
+        return f"**Erreur :** {escape(message)}", gr.update(), gr.update()
 
     old_indexing_params = (
         settings.embedding_model,
@@ -731,7 +755,7 @@ def save_settings_ui(
     try:
         updated = save_env_settings(updates)
     except Exception as exc:
-        message = f"Paramètres invalides : {exc}"
+        message = f"Paramètres invalides : {_format_settings_error(exc)}"
         gr.Warning(message)
         return f"**Erreur :** {escape(message)}", gr.update(), gr.update()
 
@@ -999,7 +1023,7 @@ def create_interface(startup_warning: str | None = None) -> gr.Blocks:
 
             with gr.Accordion("Paramètres (.env) & Base de données", open=False):
                 gr.Markdown("### Base de données")
-                with gr.Row():
+                with gr.Row(elem_classes=["db-actions-row"]):
                     rebuild_db_button = gr.Button(
                         "Reconstruire la base de données", variant="secondary"
                     )

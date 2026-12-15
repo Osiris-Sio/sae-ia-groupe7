@@ -71,7 +71,7 @@ scripts/
 ├── build_exe.py             # Packaging Windows autonome (.exe) allégé via PyInstaller
 └── verify.py                # Validation pré-commit (compileall, Git, tests)
 
-tests/                       # 156 tests automatiques
+tests/                       # 160 tests automatiques
 ├── test_ui_gradio.py        # Tests unitaires de l'interface Gradio et du surlignage
 ├── ollama/                  # Tests unitaires du client Ollama (base, embedding, llm, synthèse)
 ├── storage/                 # Tests unitaires de VectorStore et LexicalStore
@@ -181,5 +181,5 @@ settings.supported_formats
 
 - 🟢 **Sprint 3 (Validé)** : Synthèse documentaire (`synthesize()`), interface comparative avec surlignage, descriptions LLM et 109 tests unitaires.
 - 🟢 **Sprint 4 (Validé)** : Robustesse face aux pannes Ollama/JSON/timeouts, configuration externalisée (`pydantic-settings` + `.env`), URLs dédiées Embedding/LLM et **117 tests automatiques**.
-- 🟡 **Sprint 5 (Partiel — limité par la deadline de l'IUT)** : Jeu de démo `data/demo/` finalisé (16 fichiers neutres, 2 par format), formats `.nb`/`.xml`/`.xlsx`, filtrage extension/dossier, interface responsive, gestion `.env` + reconstruction/suppression BDD dans l'UI, annulation en direct, ping Ollama au lancement, exécutable `.exe` autonome (`build_exe.py`), et **156 tests automatiques**. En raison de l'échéance de l'IUT, le projet s'arrête à cette base stable sans ajout du **VLM** ni de la **création d'un fichier regroupant les documents par thème**.
+- 🟡 **Sprint 5 (Partiel — limité par la deadline de l'IUT)** : Jeu de démo `data/demo/` finalisé (16 fichiers neutres, 2 par format), formats `.nb`/`.xml`/`.xlsx`, filtrage extension/dossier, interface responsive, gestion `.env` + reconstruction/suppression BDD dans l'UI, annulation en direct, ping Ollama au lancement, exécutable `.exe` autonome (`build_exe.py`), et **160 tests automatiques**. En raison de l'échéance de l'IUT, le projet s'arrête à cette base stable sans ajout du **VLM** ni de la **création d'un fichier regroupant les documents par thème**.
 - ⚪ **Évolutions futures** : Multimodalité (**VLM** Qwen3-VL sur images et PDF scannés), création automatique d'un fichier regroupant les thèmes (cahier des charges), re-ranking par cross-encoder et découpage modulaire de `ui_gradio.py`.

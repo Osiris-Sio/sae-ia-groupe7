@@ -1066,6 +1066,111 @@ class GradioSearchTests(unittest.IsolatedAsyncioTestCase):
                     conn.close()
                 self.assertTrue(ui_gradio._database_available())
 
+    @patch("recherche_fichiers.ui_gradio.gr.Warning")
+    async def test_rechercher_warns_when_zero_extensions_selected(self, mock_warning):
+        """Vérifie que décocher toutes les extensions avertit au lieu d'ignorer le filtre."""
+        result = await ui_gradio.rechercher(
+            "algorithme",
+            ["Lexical (Mots-clés)"],
+            False,
+            selected_extensions=[],
+        )
+        mock_warning.assert_called_once_with("Sélectionnez au moins une extension.")
+        self.assertIn("Sélectionnez au moins une extension.", result)
+
+    @patch("recherche_fichiers.ui_gradio.gr.Warning")
+    def test_save_settings_ui_rejects_empty_supported_formats(self, mock_warning):
+        """Vérifie que save_settings_ui() rejette un champ SUPPORTED_FORMATS vide."""
+        note, _, _ = ui_gradio.save_settings_ui(
+            "http://localhost:11434",
+            "",
+            "",
+            "embeddinggemma",
+            768,
+            "gemma2:2b",
+            5,
+            500,
+            50,
+            300.0,
+            "   ",
+        )
+        mock_warning.assert_called_once()
+        self.assertIn("SUPPORTED_FORMATS ne peut pas être vide", note)
+
+    @patch("recherche_fichiers.ui_gradio.gr.Warning")
+    def test_save_settings_ui_formats_pydantic_validation_cleanly(self, mock_warning):
+        """Vérifie qu'une ValidationError Pydantic n'affiche ni URL ni dict technique."""
+        from pydantic import ValidationError
+        from recherche_fichiers.config import Settings
+
+        with self.assertRaises(ValidationError) as ctx:
+            Settings(_env_file=None, chunk_size=500, chunk_overlap=600)
+
+        with patch.object(ui_gradio, "save_env_settings", side_effect=ctx.exception):
+            note, _, _ = ui_gradio.save_settings_ui(
+                "http://localhost:11434",
+                "",
+                "",
+                "embeddinggemma",
+                768,
+                "gemma2:2b",
+                5,
+                500,
+                600,
+                300.0,
+                ".txt, .md",
+            )
+        mock_warning.assert_called_once()
+        self.assertIn("chunk_overlap (600)", note)
+        self.assertNotIn("errors.pydantic.dev", note)
+        self.assertNotIn("input_value", note)
+
+    async def test_rechercher_ui_tick_does_not_retrigger_button_updates(self):
+        """Vérifie que le rafraîchissement du chrono ne réémet pas visible=True sur Annuler."""
+        release_search = asyncio.Event()
+
+        async def slow_search(*_args, **_kwargs):
+            await release_search.wait()
+            return "<p>OK</p>"
+
+        real_wait = asyncio.wait
+        tick_calls = 0
+
+        async def fast_wait(fs, timeout=None):
+            nonlocal tick_calls
+            tick_calls += 1
+            if tick_calls == 1:
+                await asyncio.sleep(0)
+                return set(), set(fs)
+            release_search.set()
+            return await real_wait(fs, timeout=timeout)
+
+        with (
+            patch.object(ui_gradio, "rechercher", side_effect=slow_search),
+            patch.object(ui_gradio.asyncio, "wait", side_effect=fast_wait),
+            patch.object(ui_gradio.gr, "update") as update,
+        ):
+            updates = [
+                item
+                async for item in ui_gradio.rechercher_ui(
+                    "tri", ["Lexical (Mots-clés)"], False
+                )
+            ]
+
+        self.assertEqual(len(updates), 3)
+        self.assertIn("Recherche en cours :", updates[1][0])
+        self.assertEqual(
+            update.call_args_list,
+            [
+                unittest.mock.call(interactive=False),
+                unittest.mock.call(visible=True),
+                unittest.mock.call(),
+                unittest.mock.call(),
+                unittest.mock.call(interactive=True),
+                unittest.mock.call(visible=False),
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

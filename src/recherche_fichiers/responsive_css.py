@@ -18,6 +18,13 @@ RESPONSIVE_CSS = """
 .results-output .results-table {
     overflow-wrap: anywhere;
 }
+.db-actions-row {
+    align-items: stretch !important;
+    flex-wrap: wrap !important;
+}
+.db-actions-row > button {
+    flex: 1 1 240px;
+}
 #indexing-modal,
 #confirm-delete-modal {
     position: fixed !important;

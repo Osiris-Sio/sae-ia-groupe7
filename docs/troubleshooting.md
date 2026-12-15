@@ -189,6 +189,6 @@ py -3.11 tests/service/test_core.py
 py -3.11 tests/service/test_utils.py
 py -3.11 tests/service/test_search.py
 
-# 4. Lancer la totalité de la suite (156 tests)
+# 4. Lancer la totalité de la suite (160 tests)
 py -3.11 -m unittest discover tests
 ```

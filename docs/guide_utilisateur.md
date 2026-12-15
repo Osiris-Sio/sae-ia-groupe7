@@ -91,7 +91,7 @@ Cette option peut rendre la recherche plus longue. Elle peut être laissée déc
 
 Dans **Extensions**, sélectionnez les formats que vous souhaitez rechercher.
 
-Tous les formats sont sélectionnés par défaut.
+Tous les formats sont sélectionnés par défaut (au moins une extension doit rester cochée pour lancer la recherche).
 
 ### Rechercher dans un dossier précis
 
@@ -121,7 +121,7 @@ Vous pouvez modifier :
 - la taille des passages ;
 - les formats pris en compte.
 
-Cliquez sur **Enregistrer dans .env** pour conserver les changements (ou sur **Réinitialiser par défaut** pour revenir aux valeurs locales d'origine). Les serveurs Ollama configurés sont aussitôt vérifiés.
+Cliquez sur **Enregistrer dans .env** pour conserver les changements (ou sur **Réinitialiser par défaut** pour revenir aux valeurs locales d'origine). Les serveurs Ollama configurés sont aussitôt vérifiés et les formats (`SUPPORTED_FORMATS`) ne peuvent pas être laissés vides.
 
 Après une modification de `EMBEDDING_MODEL`, `EMBEDDING_DIM`, `CHUNK_SIZE`, `CHUNK_OVERLAP` ou `SUPPORTED_FORMATS`, l'application affiche un avertissement rappelant de reconstruire la base de données.
 
