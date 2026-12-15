@@ -7,15 +7,13 @@ Cette documentation explique comment utiliser l'application pour rechercher des 
 Aucune installation de Python ni utilisation du terminal n'est nécessaire :
 
 1. Téléchargez la dernière archive `.zip` depuis la page **[GitHub Releases du projet](https://github.com/Osiris-Sio/sae-ia-groupe7/releases)**.
-2. **Décompressez** tout le dossier sur votre ordinateur *(conservez `RechercheFichiers.exe` dans le même dossier que `_internal`)*.
+2. **Décompressez** tout le dossier sur votre ordinateur _(conservez `RechercheFichiers.exe` dans le même dossier que `_internal`)_.
 3. Assurez-vous qu'**[Ollama](https://ollama.com/)** est installé et lancé avec les modèles téléchargés (`embeddinggemma` et `gemma2:2b`).
 4. Double-cliquez sur **`RechercheFichiers.exe`**.
 5. Au premier lancement, un fichier `.env` avec les réglages locaux par défaut est créé automatiquement s'il est absent, et votre navigateur s'ouvre sur l'interface.
 6. Si un serveur Ollama configuré n'est pas joignable, une alerte s'affiche en haut de l'écran.
 
-<p align="center">
-  <img src="images/01_accueil_interface.png" alt="Interface générale au lancement" width="860">
-</p>
+![Interface générale au lancement](images/01_accueil_interface.png)
 
 ## 2. Préparer les documents
 
@@ -26,9 +24,7 @@ L'interface complète reste toujours accessible. Si aucun document n'est encore 
 3. Répondez **Oui** lorsque l'application demande si elle doit indexer le dossier.
 4. Attendez la fin de la préparation (une fenêtre bloquante affiche le temps écoulé. Vous pouvez cliquer sur **Annuler** à tout moment). Une notification indique le nombre de fragments ajoutés et la durée en secondes.
 
-<p align="center">
-  <img src="images/02_indexation_dossier.png" alt="Sélection d'un dossier et fenêtre d'indexation" width="680">
-</p>
+![Sélection d'un dossier et fenêtre d'indexation](images/02_indexation_dossier.png)
 
 Les formats suivants peuvent être utilisés :
 
@@ -66,9 +62,7 @@ Les mots de la recherche sont surlignés dans le contenu.
 
 Les scores ne sont pas directement comparables entre les différents modes.
 
-<p align="center">
-  <img src="images/03_recherche_resultats.png" alt="Résultats de recherche comparative avec surlignage" width="860">
-</p>
+![Résultats de recherche comparative avec surlignage](images/03_recherche_resultats.png)
 
 ## 4. Recherche avec aide automatique
 
@@ -81,9 +75,7 @@ Elle permet d'obtenir :
 
 Cette option peut rendre la recherche plus longue. Elle peut être laissée décochée pour obtenir les résultats plus rapidement.
 
-<p align="center">
-  <img src="images/04_synthese_llm.png" alt="Descriptions et synthèse IA générées par le LLM" width="860">
-</p>
+![Descriptions et synthèse IA générées par le LLM](images/04_synthese_llm.png)
 
 ## 5. Filtrer les résultats
 
@@ -105,9 +97,7 @@ Le dossier sera utilisé comme filtre :
 
 Pour remplacer les documents préparés par ceux d'un autre dossier, répondez **Oui** à la question d'indexation.
 
-<p align="center">
-  <img src="images/05_filtres_extensions_dossier.png" alt="Filtres par extensions et par dossier de départ" width="760">
-</p>
+![Filtres par extensions et par dossier de départ](images/05_filtres_extensions_dossier.png)
 
 ## 6. Modifier les paramètres
 
@@ -139,9 +129,7 @@ Dans **Paramètres (.env) & Base de données** :
 - **Reconstruire la base de données** : vide puis réindexe le dossier actif sous fenêtre bloquante (chronomètre en direct et bouton **Annuler**).
 - **Supprimer l'indexation** : affiche une fenêtre de confirmation (**Confirmer** / **Annuler**) puis vide complètement la base et réinitialise **Dossier de départ** à **Aucun dossier indexé** sans quitter la page.
 
-<p align="center">
-  <img src="images/06_parametres_bdd.png" alt="Panneau Paramètres (.env) et gestion de la base de données" width="860">
-</p>
+![Panneau Paramètres (.env) et gestion de la base de données](images/06_parametres_bdd.png)
 
 ## 8. Problèmes fréquents
 
