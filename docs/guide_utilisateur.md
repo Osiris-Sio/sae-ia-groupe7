@@ -13,6 +13,10 @@ Aucune installation de Python ni utilisation du terminal n'est nécessaire :
 5. Au premier lancement, un fichier `.env` avec les réglages locaux par défaut est créé automatiquement s'il est absent, et votre navigateur s'ouvre sur l'interface.
 6. Si un serveur Ollama configuré n'est pas joignable, une alerte s'affiche en haut de l'écran.
 
+> **Installer les modèles IA (une seule fois)** : dans un terminal, exécutez `ollama pull embeddinggemma` puis `ollama pull gemma2:2b`.
+
+> **Si Windows 11 bloque `.exe` (Contrôle intelligent des applications)** : ouvrez **Sécurité Windows** → **Contrôle des applications et du navigateur** → **Paramètres de Contrôle intelligent des applications**, passez sur **Désactivé** (réactivable ensuite sur Windows 11 à jour), puis relancez `RechercheFichiers.exe`.
+
 ![Interface générale au lancement](images/01_accueil_interface.png)
 
 ## 2. Préparer les documents
