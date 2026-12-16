@@ -44,6 +44,7 @@ Vous pouvez inspecter, visualiser et explorer l'intégralité de ce dépôt via 
 
 - 📖 **[Documentation en ligne (GitHub Pages)](https://osiris-sio.github.io/sae-ia-groupe7/)** : Consulter la documentation complète du projet et le suivi des sprints.
 - 🎬 **[Vidéo de démonstration (YouTube)](https://youtu.be/denyC4Rr6BI?si=J7kgfNYb0lhNs14Y)** : Découvrir l'application en action.
+- 🖼️ **[Poster du projet (PDF)](https://github.com/Osiris-Sio/sae-ia-groupe7/blob/main/docs/groupe7_Poster-SAE-IA.pdf)** : Consulter le poster de présentation réalisé durant le projet (le 12/11/2026).
 - 📦 **[GitIngest](https://gitingest.com/Osiris-Sio/sae-ia-groupe7)** : Analyser et formater l'intégralité du code pour les LLM / IA.
 - 💻 **[GitHub1s](https://github1s.com/Osiris-Sio/sae-ia-groupe7)** : Parcourir le code dans un éditeur VS Code directement dans votre navigateur.
 - 📊 **[GitDiagram](https://gitdiagram.com/osiris-sio/sae-ia-groupe7)** : Visualiser interactivement l'architecture du projet sous forme de diagramme.
